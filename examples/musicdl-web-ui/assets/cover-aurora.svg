@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="Aurora album cover">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4c95d"/>
+      <stop offset=".52" stop-color="#29d3b0"/>
+      <stop offset="1" stop-color="#111417"/>
+    </linearGradient>
+    <filter id="noise">
+      <feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer>
+        <feFuncA type="table" tableValues="0 .2"/>
+      </feComponentTransfer>
+      <feBlend mode="soft-light" in2="SourceGraphic"/>
+    </filter>
+  </defs>
+  <rect width="720" height="720" fill="#08090a"/>
+  <path d="M0 522c134-92 194-220 336-212 141 8 213-91 384-132v542H0Z" fill="url(#g)"/>
+  <path d="M0 198c128 58 222 63 324 19 118-51 211-52 396 24v82c-176-83-270-76-391-18C217 359 117 347 0 294Z" fill="#fff3bd" opacity=".22"/>
+  <circle cx="514" cy="170" r="106" fill="#ff5f7a" opacity=".66"/>
+  <circle cx="188" cy="560" r="78" fill="#29d3b0" opacity=".45"/>
+  <g fill="none" stroke="#f5f1e8" stroke-width="6" opacity=".78">
+    <path d="M154 145h412"/>
+    <path d="M154 575h412"/>
+    <circle cx="360" cy="360" r="154"/>
+    <circle cx="360" cy="360" r="52"/>
+  </g>
+  <rect width="720" height="720" filter="url(#noise)" opacity=".7"/>
+</svg>

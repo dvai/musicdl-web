@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="Neon album cover">
+  <defs>
+    <linearGradient id="beam" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#101316"/>
+      <stop offset=".45" stop-color="#ff5f7a"/>
+      <stop offset="1" stop-color="#f4c95d"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="720" fill="#101316"/>
+  <path d="M80 618 310 72h86L166 618Z" fill="url(#beam)"/>
+  <path d="M339 618 569 72h72L411 618Z" fill="#29d3b0"/>
+  <path d="M0 508h720v212H0Z" fill="#08090a" opacity=".55"/>
+  <g fill="none" stroke="#f5f1e8" stroke-width="5" opacity=".72">
+    <path d="M84 166h184"/>
+    <path d="M426 166h210"/>
+    <path d="M62 474h596"/>
+    <path d="M166 562h388"/>
+  </g>
+  <g fill="#f5f1e8">
+    <circle cx="112" cy="474" r="10"/>
+    <circle cx="610" cy="474" r="10"/>
+    <circle cx="360" cy="562" r="13"/>
+  </g>
+</svg>

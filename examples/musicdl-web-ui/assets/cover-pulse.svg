@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="Pulse album cover">
+  <rect width="720" height="720" fill="#0d1114"/>
+  <rect x="76" y="76" width="568" height="568" rx="28" fill="#171b1f" stroke="#ffffff" stroke-opacity=".11" stroke-width="3"/>
+  <g fill="#f4c95d">
+    <rect x="126" y="326" width="28" height="68" rx="14"/>
+    <rect x="178" y="256" width="28" height="208" rx="14"/>
+    <rect x="230" y="296" width="28" height="128" rx="14"/>
+    <rect x="282" y="176" width="28" height="368" rx="14"/>
+    <rect x="334" y="228" width="28" height="264" rx="14"/>
+    <rect x="386" y="132" width="28" height="456" rx="14"/>
+    <rect x="438" y="270" width="28" height="180" rx="14"/>
+    <rect x="490" y="218" width="28" height="284" rx="14"/>
+    <rect x="542" y="318" width="28" height="84" rx="14"/>
+  </g>
+  <path d="M104 604c146-77 248-78 374-5 46 27 85 38 138 27v18H104Z" fill="#29d3b0" opacity=".7"/>
+  <circle cx="584" cy="126" r="44" fill="#ff5f7a"/>
+</svg>

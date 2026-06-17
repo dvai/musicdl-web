@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>musicdl Studio UI</title>
+    <link rel="stylesheet" href="./styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="主导航">
+        <a class="brand" href="#" aria-label="musicdl">
+          <span class="brand-mark">m</span>
+          <span>
+            <strong>musicdl</strong>
+            <small>Studio</small>
+          </span>
+        </a>
+
+        <nav class="nav-list">
+          <button class="nav-item active" type="button" title="搜索">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
+            <span>搜索</span>
+          </button>
+          <button class="nav-item" type="button" title="下载">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
+            <span>下载</span>
+          </button>
+          <button class="nav-item" type="button" title="歌单">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 9l12-2"/></svg>
+            <span>歌单</span>
+          </button>
+          <button class="nav-item" type="button" title="设置">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.3a7.8 7.8 0 0 0 0-2.4l2-1.5-2-3.5-2.4 1a8.4 8.4 0 0 0-2-1.2L14.7 3h-5.4L9 5.6a8.4 8.4 0 0 0-2 1.2l-2.4-1-2 3.5 2 1.5a7.8 7.8 0 0 0 0 2.4l-2 1.5 2 3.5 2.4-1a8.4 8.4 0 0 0 2 1.2l.3 2.6h5.4l.3-2.6a8.4 8.4 0 0 0 2-1.2l2.4 1 2-3.5-2-1.5Z"/></svg>
+            <span>设置</span>
+          </button>
+        </nav>
+
+        <div class="storage-panel">
+          <div>
+            <small>保存路径</small>
+            <strong id="sidebarDownloadDir">musicdl_outputs</strong>
+          </div>
+          <button id="chooseDirButton" class="icon-button" type="button" title="选择目录">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg>
+          </button>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section class="topbar" aria-label="搜索控制">
+          <div class="search-field">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
+            <input id="searchInput" type="search" value="周杰伦" aria-label="搜索关键词">
+            <button id="searchButton" type="button">搜索</button>
+          </div>
+          <div class="quick-actions">
+            <button class="icon-button" type="button" title="随机更新 UA">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5m0 5 7-7M21 16v5h-5m5 0-7-7M3 8V3h5M3 3l7 7"/></svg>
+            </button>
+            <button id="downloadSettingsButton" class="icon-button" type="button" title="下载设置">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M7 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm-3 10h16m-5 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg>
+            </button>
+          </div>
+        </section>
+        <p id="appStatus" class="app-status" role="status">正在连接本地 musicdl 服务...</p>
+
+        <section class="hero-grid">
+          <div class="now-playing">
+            <div class="cover-stack" aria-hidden="true">
+              <img class="cover cover-back" src="./assets/cover-echo.svg" alt="">
+              <img class="cover cover-mid" src="./assets/cover-neon.svg" alt="">
+              <img class="cover cover-front" src="./assets/cover-aurora.svg" alt="">
+            </div>
+            <div class="track-focus">
+              <p class="eyebrow">正在解析</p>
+              <h1>夜航模式</h1>
+              <p class="artist">MiguMusicClient / QQMusicClient / KuwoMusicClient</p>
+              <div class="waveform" aria-hidden="true">
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span><span></span><span></span>
+              </div>
+              <div class="player-controls">
+                <button class="icon-button" type="button" title="上一首">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20 9 12l10-8v16ZM5 19V5"/></svg>
+                </button>
+                <button id="playButton" class="play-button" type="button" title="播放预览">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7-11-7Z"/></svg>
+                </button>
+                <button class="icon-button" type="button" title="下一首">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8V4Zm14 1v14"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="download-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">队列</p>
+                <h2>下载状态</h2>
+              </div>
+              <span class="status-dot">在线</span>
+            </div>
+            <div class="progress-list">
+              <article class="progress-row">
+                <img src="./assets/cover-neon.svg" alt="">
+                <div>
+                  <strong>等待任务</strong>
+                  <small id="downloadStatus">下载队列空闲</small>
+                </div>
+                <meter id="downloadMeter" min="0" max="100" value="0">0%</meter>
+              </article>
+            </div>
+            <div class="job-list-wrap">
+              <div class="mini-header">
+                <span>最近任务</span>
+                <button id="clearJobsButton" type="button">清空</button>
+              </div>
+              <div id="jobList" class="job-list">
+                <p class="empty-jobs">暂无下载任务</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="source-strip" aria-label="音源选择">
+          <label class="source-chip active"><input type="checkbox" checked value="QQMusicClient">QQ</label>
+          <label class="source-chip active"><input type="checkbox" checked value="NeteaseMusicClient">网易云</label>
+          <label class="source-chip active"><input type="checkbox" checked value="MiguMusicClient">咪咕</label>
+          <label class="source-chip"><input type="checkbox" value="KuwoMusicClient">酷我</label>
+          <label class="source-chip"><input type="checkbox" value="QobuzMusicClient">Qobuz</label>
+          <label class="source-chip"><input type="checkbox" value="YouTubeMusicClient">YouTube</label>
+        </section>
+
+        <section class="content-grid">
+          <div class="results-panel">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">结果</p>
+                <h2>搜索列表</h2>
+              </div>
+              <div class="segmented" role="tablist" aria-label="品质">
+                <button class="active" type="button">全部</button>
+                <button type="button">无损</button>
+                <button type="button">高码率</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th class="select-col">
+                      <label class="check-control" title="全选">
+                        <input id="selectAllBox" type="checkbox" aria-label="全选搜索结果">
+                        <span></span>
+                      </label>
+                    </th>
+                    <th>歌曲</th>
+                    <th>歌手</th>
+                    <th>品质</th>
+                    <th>来源</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="resultsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <aside class="inspector">
+            <div class="panel-header">
+              <div>
+                <p class="eyebrow">详情</p>
+                <h2 id="inspectTitle">晴空候机厅</h2>
+              </div>
+              <button class="icon-button" type="button" title="收藏">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 21-1.4-1.3C5.4 15 2 12 2 8.2 2 5.2 4.4 3 7.4 3c1.7 0 3.3.8 4.6 2 1.3-1.2 2.9-2 4.6-2 3 0 5.4 2.2 5.4 5.2 0 3.8-3.4 6.8-8.6 11.5L12 21Z"/></svg>
+              </button>
+            </div>
+
+            <img id="inspectCover" class="inspect-cover" src="./assets/cover-aurora.svg" alt="当前歌曲封面">
+
+            <dl class="meta-list">
+              <div><dt>歌手</dt><dd id="inspectArtist">Raina</dd></div>
+              <div><dt>专辑</dt><dd id="inspectAlbum">City Lights</dd></div>
+              <div><dt>时长</dt><dd id="inspectDuration">03:58</dd></div>
+              <div><dt>文件</dt><dd id="inspectSize">29.6 MB</dd></div>
+            </dl>
+
+            <button id="downloadButton" class="primary-action" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
+              加入下载
+            </button>
+          </aside>
+        </section>
+      </main>
+    </div>
+
+    <div id="bulkBar" class="bulk-bar" hidden>
+      <div>
+        <strong id="bulkCount">已选择 0 首</strong>
+        <small id="bulkDir">保存到 musicdl_outputs</small>
+      </div>
+      <button id="clearSelectionButton" class="secondary-action" type="button">清除选择</button>
+      <button id="bulkDownloadButton" class="primary-action compact" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
+        下载所选
+      </button>
+    </div>
+
+    <div id="dirDialog" class="modal-backdrop" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="dirDialogTitle">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">下载位置</p>
+            <h2 id="dirDialogTitle">选择保存目录</h2>
+          </div>
+          <button id="closeDirDialogButton" class="icon-button" type="button" title="关闭">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <label class="path-field">
+          <span>后端临时保存到</span>
+          <input id="downloadDirInput" type="text" autocomplete="off" placeholder="/Users/you/Music/musicdl">
+        </label>
+        <div class="browser-dir-box">
+          <button id="browserDirButton" class="secondary-action" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H10l2 2h6.5A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg>
+            浏览器选择目录
+          </button>
+          <small id="browserDirStatus">支持的浏览器会弹出系统目录选择器，并记住授权。</small>
+        </div>
+        <div class="modal-actions">
+          <button id="useDefaultDirButton" class="secondary-action" type="button">使用默认</button>
+          <button id="confirmDirButton" class="primary-action compact" type="button">保存并继续</button>
+        </div>
+      </section>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>

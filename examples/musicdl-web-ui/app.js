@@ -1,0 +1,635 @@
+const demoTracks = [
+  { id: "demo-1", title: "晴空候机厅", artist: "Raina", album: "City Lights", duration: "03:58", size: "29.6 MB", quality: "FLAC", source: "QQMusicClient", cover: "./assets/cover-aurora.svg", downloadable: false },
+  { id: "demo-2", title: "逆光轨迹", artist: "Lumen", album: "After Hours", duration: "04:12", size: "31.8 MB", quality: "Hi-Res", source: "MiguMusicClient", cover: "./assets/cover-neon.svg", downloadable: false },
+  { id: "demo-3", title: "午夜电台", artist: "Northline", album: "FM 02:17", duration: "03:27", size: "9.4 MB", quality: "MP3", source: "NeteaseMusicClient", cover: "./assets/cover-pulse.svg", downloadable: false }
+];
+
+const localCovers = [
+  "./assets/cover-aurora.svg",
+  "./assets/cover-neon.svg",
+  "./assets/cover-pulse.svg",
+  "./assets/cover-echo.svg"
+];
+
+const resultsBody = document.querySelector("#resultsBody");
+const searchInput = document.querySelector("#searchInput");
+const searchButton = document.querySelector("#searchButton");
+const playButton = document.querySelector("#playButton");
+const downloadButton = document.querySelector("#downloadButton");
+const appStatus = document.querySelector("#appStatus");
+const downloadStatus = document.querySelector("#downloadStatus");
+const downloadMeter = document.querySelector("#downloadMeter");
+const jobList = document.querySelector("#jobList");
+const clearJobsButton = document.querySelector("#clearJobsButton");
+const sidebarDownloadDir = document.querySelector("#sidebarDownloadDir");
+const chooseDirButton = document.querySelector("#chooseDirButton");
+const downloadSettingsButton = document.querySelector("#downloadSettingsButton");
+const selectAllBox = document.querySelector("#selectAllBox");
+const bulkBar = document.querySelector("#bulkBar");
+const bulkCount = document.querySelector("#bulkCount");
+const bulkDir = document.querySelector("#bulkDir");
+const clearSelectionButton = document.querySelector("#clearSelectionButton");
+const bulkDownloadButton = document.querySelector("#bulkDownloadButton");
+const dirDialog = document.querySelector("#dirDialog");
+const downloadDirInput = document.querySelector("#downloadDirInput");
+const browserDirButton = document.querySelector("#browserDirButton");
+const browserDirStatus = document.querySelector("#browserDirStatus");
+const closeDirDialogButton = document.querySelector("#closeDirDialogButton");
+const useDefaultDirButton = document.querySelector("#useDefaultDirButton");
+const confirmDirButton = document.querySelector("#confirmDirButton");
+const chips = [...document.querySelectorAll(".source-chip")];
+const segmentedButtons = [...document.querySelectorAll(".segmented button")];
+
+let apiOnline = false;
+let tracks = demoTracks.map(normalizeTrack);
+let selectedTrack = tracks[0];
+let selectedQuality = "全部";
+let selectedIds = new Set();
+let downloadDir = localStorage.getItem("musicdl.downloadDir") || "musicdl_outputs";
+let defaultDownloadDir = "musicdl_outputs";
+let pendingDirResolver = null;
+let jobs = [];
+let browserDirHandle = null;
+let browserDirName = localStorage.getItem("musicdl.browserDirName") || "";
+
+const directoryDb = {
+  name: "musicdl-web-ui",
+  store: "handles",
+  key: "download-directory"
+};
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+function shortenPath(path) {
+  const text = String(path || "musicdl_outputs");
+  if (text.length <= 34) return text;
+  return `${text.slice(0, 16)}...${text.slice(-15)}`;
+}
+
+function displayTargetDir() {
+  return browserDirHandle ? `浏览器目录：${browserDirName || browserDirHandle.name}` : downloadDir;
+}
+
+function selectedSources() {
+  return chips
+    .filter((chip) => chip.querySelector("input").checked)
+    .map((chip) => chip.querySelector("input").value);
+}
+
+function setStatus(message, type = "info") {
+  appStatus.classList.toggle("error", type === "error");
+  appStatus.innerHTML = message;
+}
+
+function normalizeTrack(track, index = 0) {
+  return {
+    ...track,
+    cover: track.cover || localCovers[index % localCovers.length],
+    quality: (track.quality || "audio").toUpperCase(),
+    title: track.title || "未命名歌曲",
+    artist: track.artist || "未知歌手",
+    album: track.album || "未知专辑",
+    duration: track.duration || "--:--",
+    size: track.size || "--"
+  };
+}
+
+function trackById(id) {
+  return tracks.find((track) => track.id === id);
+}
+
+function visibleTracks() {
+  const keyword = searchInput.value.trim().toLowerCase();
+  const sources = selectedSources();
+  return tracks.filter((track) => {
+    const sourceMatch = sources.length === 0 || sources.includes(track.source);
+    const qualityMatch = selectedQuality === "全部" || track.quality === selectedQuality || (selectedQuality === "无损" && ["FLAC", "HI-RES", "WAV", "APE"].includes(track.quality)) || (selectedQuality === "高码率" && ["AAC", "MP3", "M4A"].includes(track.quality));
+    const keywordMatch = apiOnline || !keyword || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(keyword) || keyword.includes("周杰伦");
+    return sourceMatch && qualityMatch && keywordMatch;
+  });
+}
+
+function visibleDownloadableTracks() {
+  return visibleTracks().filter((track) => track.downloadable);
+}
+
+function renderResults() {
+  const filtered = visibleTracks();
+  resultsBody.innerHTML = "";
+
+  if (filtered.length === 0) {
+    const row = document.createElement("tr");
+    row.innerHTML = '<td colspan="6">没有匹配结果，换个关键词或音源试试。</td>';
+    resultsBody.appendChild(row);
+    syncSelectionUI();
+    return;
+  }
+
+  filtered.forEach((track) => {
+    const checked = selectedIds.has(track.id);
+    const row = document.createElement("tr");
+    row.className = track.id === selectedTrack?.id ? "selected" : "";
+    row.innerHTML = `
+      <td class="select-col">
+        <label class="check-control" title="选择 ${escapeHtml(track.title)}">
+          <input class="row-check" type="checkbox" data-id="${escapeHtml(track.id)}" aria-label="选择 ${escapeHtml(track.title)}" ${checked ? "checked" : ""} ${track.downloadable ? "" : "disabled"}>
+          <span></span>
+        </label>
+      </td>
+      <td>
+        <div class="song-cell">
+          <img src="${escapeHtml(track.cover)}" alt="">
+          <strong>${escapeHtml(track.title)}</strong>
+        </div>
+      </td>
+      <td>${escapeHtml(track.artist)}</td>
+      <td><span class="quality-pill">${escapeHtml(track.quality)}</span></td>
+      <td>${escapeHtml(track.source)}</td>
+      <td>
+        <button class="row-action" type="button" title="下载这一首" aria-label="下载 ${escapeHtml(track.title)}" ${track.downloadable ? "" : "disabled"}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
+        </button>
+      </td>
+    `;
+    row.addEventListener("click", (event) => {
+      if (event.target.closest("button, input, label")) return;
+      selectedTrack = track;
+      updateInspector(track);
+      renderResults();
+    });
+    row.querySelector(".row-check").addEventListener("change", (event) => {
+      setTrackSelected(track.id, event.target.checked);
+    });
+    row.querySelector(".row-action").addEventListener("click", (event) => {
+      event.stopPropagation();
+      downloadTracks([track]);
+    });
+    resultsBody.appendChild(row);
+  });
+  syncSelectionUI();
+}
+
+function updateInspector(track) {
+  if (!track) return;
+  document.querySelector("#inspectTitle").textContent = track.title;
+  document.querySelector("#inspectCover").src = track.cover;
+  document.querySelector("#inspectArtist").textContent = track.artist;
+  document.querySelector("#inspectAlbum").textContent = track.album;
+  document.querySelector("#inspectDuration").textContent = track.duration;
+  document.querySelector("#inspectSize").textContent = track.size;
+  downloadButton.disabled = !track.downloadable;
+}
+
+function setTrackSelected(id, checked) {
+  if (checked) selectedIds.add(id);
+  else selectedIds.delete(id);
+  syncSelectionUI();
+}
+
+function clearSelection() {
+  selectedIds.clear();
+  renderResults();
+}
+
+function selectAllVisible(checked) {
+  visibleDownloadableTracks().forEach((track) => {
+    if (checked) selectedIds.add(track.id);
+    else selectedIds.delete(track.id);
+  });
+  renderResults();
+}
+
+function selectedTracks() {
+  return [...selectedIds].map(trackById).filter((track) => track?.downloadable);
+}
+
+function syncSelectionUI() {
+  const selected = selectedTracks();
+  const visibleDownloadable = visibleDownloadableTracks();
+  const selectedVisible = visibleDownloadable.filter((track) => selectedIds.has(track.id));
+
+  bulkBar.hidden = selected.length === 0;
+  bulkCount.textContent = `已选择 ${selected.length} 首`;
+  bulkDir.textContent = `保存到 ${shortenPath(displayTargetDir())}`;
+  bulkDir.title = displayTargetDir();
+  bulkDownloadButton.disabled = selected.length === 0 || !apiOnline;
+  sidebarDownloadDir.textContent = shortenPath(displayTargetDir());
+  sidebarDownloadDir.title = displayTargetDir();
+
+  selectAllBox.disabled = visibleDownloadable.length === 0;
+  selectAllBox.checked = visibleDownloadable.length > 0 && selectedVisible.length === visibleDownloadable.length;
+  selectAllBox.indeterminate = selectedVisible.length > 0 && selectedVisible.length < visibleDownloadable.length;
+}
+
+function upsertJob(job) {
+  const index = jobs.findIndex((item) => item.id === job.id);
+  if (index >= 0) jobs[index] = { ...jobs[index], ...job };
+  else jobs.unshift(job);
+  jobs = jobs.slice(0, 8);
+  renderJobs();
+}
+
+function renderJobs() {
+  if (jobs.length === 0) {
+    jobList.innerHTML = '<p class="empty-jobs">暂无下载任务</p>';
+    return;
+  }
+  jobList.innerHTML = jobs.map((job) => {
+    const statusLabel = {
+      queued: "排队中",
+      running: "下载中",
+      done: "已完成",
+      error: "失败"
+    }[job.status] || job.status || "未知";
+    return `
+      <article class="job-item ${escapeHtml(job.status || "")}">
+        <div>
+          <strong>${escapeHtml(job.title || `${job.total || 0} 首歌曲`)}</strong>
+          <small title="${escapeHtml(job.finalDir || job.downloadDir || displayTargetDir())}">${escapeHtml(shortenPath(job.finalDir || job.downloadDir || displayTargetDir()))}</small>
+        </div>
+        <span>${escapeHtml(statusLabel)}</span>
+      </article>
+    `;
+  }).join("");
+}
+
+function openDirectoryDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(directoryDb.name, 1);
+    request.onupgradeneeded = () => request.result.createObjectStore(directoryDb.store);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+async function saveBrowserDirHandle(handle) {
+  const db = await openDirectoryDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(directoryDb.store, "readwrite");
+    tx.objectStore(directoryDb.store).put(handle, directoryDb.key);
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+  });
+  db.close();
+}
+
+async function loadBrowserDirHandle() {
+  if (!("indexedDB" in window)) return null;
+  try {
+    const db = await openDirectoryDb();
+    const handle = await new Promise((resolve, reject) => {
+      const tx = db.transaction(directoryDb.store, "readonly");
+      const request = tx.objectStore(directoryDb.store).get(directoryDb.key);
+      request.onsuccess = () => resolve(request.result || null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return handle;
+  } catch {
+    return null;
+  }
+}
+
+async function ensureBrowserDirPermission() {
+  if (!browserDirHandle) return false;
+  const options = { mode: "readwrite" };
+  if ((await browserDirHandle.queryPermission(options)) === "granted") return true;
+  return (await browserDirHandle.requestPermission(options)) === "granted";
+}
+
+function updateBrowserDirStatus() {
+  if (!("showDirectoryPicker" in window)) {
+    browserDirButton.disabled = true;
+    browserDirStatus.textContent = "当前浏览器不支持目录选择，将使用后端保存路径。";
+    return;
+  }
+  if (browserDirHandle) {
+    browserDirStatus.textContent = `已授权浏览器目录：${browserDirName || browserDirHandle.name}`;
+    return;
+  }
+  browserDirStatus.textContent = "可调用系统目录选择器；授权后会记住这个目录。";
+}
+
+async function chooseBrowserDirectory() {
+  if (!("showDirectoryPicker" in window)) {
+    setStatus("<strong>浏览器不支持</strong> 请使用 Chrome 或 Edge 的本地地址打开", "error");
+    updateBrowserDirStatus();
+    return null;
+  }
+  const handle = await window.showDirectoryPicker({ mode: "readwrite" });
+  browserDirHandle = handle;
+  browserDirName = handle.name;
+  localStorage.setItem("musicdl.browserDirName", browserDirName);
+  await saveBrowserDirHandle(handle);
+  localStorage.setItem("musicdl.downloadDirConfirmed", "true");
+  updateBrowserDirStatus();
+  syncSelectionUI();
+  return handle;
+}
+
+function filenameFromDownload(download, index) {
+  const rawPath = download?._save_path || download?.save_path || `${download?.song_name || `musicdl-${index + 1}`}.${download?.ext || "audio"}`;
+  return String(rawPath).split(/[\\/]/).pop() || `musicdl-${index + 1}.audio`;
+}
+
+async function copyJobFilesToBrowserDirectory(job) {
+  if (!browserDirHandle || job.status !== "done" || !Array.isArray(job.downloads)) return;
+  if (!(await ensureBrowserDirPermission())) {
+    setStatus("<strong>需要目录权限</strong> 浏览器目录授权已失效，请重新选择保存目录", "error");
+    return;
+  }
+  downloadStatus.textContent = `正在写入浏览器目录：${job.downloads.length} 个文件`;
+  for (const [index, download] of job.downloads.entries()) {
+    const response = await fetch(`/api/jobs/${job.id}/files/${index}`);
+    if (!response.ok) throw new Error(`文件写入失败：${filenameFromDownload(download, index)}`);
+    const fileHandle = await browserDirHandle.getFileHandle(filenameFromDownload(download, index), { create: true });
+    const fileWritable = await fileHandle.createWritable();
+    if (response.body?.pipeTo) await response.body.pipeTo(fileWritable);
+    else {
+      await fileWritable.write(await response.blob());
+      await fileWritable.close();
+    }
+  }
+  const finalDir = `浏览器目录：${browserDirName || browserDirHandle.name}`;
+  upsertJob({ ...job, finalDir });
+  setStatus(`<strong>已保存到浏览器目录</strong> ${escapeHtml(browserDirName || browserDirHandle.name)}`);
+}
+
+function applyDownloadDir(path, remember = true) {
+  downloadDir = path || defaultDownloadDir;
+  if (remember) {
+    localStorage.setItem("musicdl.downloadDir", downloadDir);
+    localStorage.setItem("musicdl.downloadDirConfirmed", "true");
+  }
+  syncSelectionUI();
+}
+
+async function persistDownloadDir(path) {
+  applyDownloadDir(path);
+  if (!apiOnline) return;
+  const response = await fetch("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ downloadDir })
+  });
+  const data = await response.json();
+  if (!response.ok || !data.ok) throw new Error(data.error || "保存目录失败");
+  applyDownloadDir(data.config.downloadDir);
+}
+
+function openDirDialog({ required = false } = {}) {
+  downloadDirInput.value = downloadDir || defaultDownloadDir;
+  dirDialog.hidden = false;
+  window.setTimeout(() => downloadDirInput.focus(), 0);
+  return new Promise((resolve) => {
+    pendingDirResolver = (value) => {
+      dirDialog.hidden = true;
+      pendingDirResolver = null;
+      resolve(value);
+    };
+    dirDialog.dataset.required = required ? "true" : "false";
+  });
+}
+
+function closeDirDialog(value = null) {
+  if (!pendingDirResolver) return;
+  if (dirDialog.dataset.required === "true" && !value) {
+    pendingDirResolver(null);
+    return;
+  }
+  pendingDirResolver(value);
+}
+
+async function ensureDownloadDir() {
+  const confirmed = localStorage.getItem("musicdl.downloadDirConfirmed") === "true";
+  if (confirmed && (browserDirHandle || downloadDir)) return downloadDir;
+  const chosen = await openDirDialog({ required: true });
+  if (!chosen) return null;
+  await persistDownloadDir(chosen);
+  return downloadDir;
+}
+
+async function searchRealMusic() {
+  const keyword = searchInput.value.trim();
+  if (!keyword) {
+    setStatus("<strong>请输入搜索关键词</strong>", "error");
+    return;
+  }
+
+  setStatus("<strong>搜索中...</strong> 正在调用 musicdl 音源");
+  searchButton.disabled = true;
+  searchInput.disabled = true;
+  clearSelection();
+  try {
+    const response = await fetch("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ keyword, sources: selectedSources() })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "搜索失败");
+
+    tracks = data.items.map(normalizeTrack);
+    selectedTrack = tracks[0] || null;
+    renderResults();
+    if (selectedTrack) updateInspector(selectedTrack);
+    setStatus(`<strong>搜索完成</strong> 找到 ${tracks.length} 首可下载歌曲`);
+  } catch (error) {
+    setStatus(`<strong>搜索失败</strong> ${escapeHtml(error.message)}`, "error");
+  } finally {
+    searchButton.disabled = false;
+    searchInput.disabled = false;
+  }
+}
+
+async function downloadTracks(items) {
+  const downloadable = items.filter((track) => track?.downloadable && track.id);
+  if (!apiOnline) {
+    setStatus("<strong>当前是静态预览</strong> 请用 python3 server.py 启动后端再下载", "error");
+    return;
+  }
+  if (downloadable.length === 0) {
+    setStatus("<strong>无法下载</strong> 请先选择可下载的歌曲", "error");
+    return;
+  }
+
+  const targetDir = await ensureDownloadDir();
+  if (!targetDir) {
+    setStatus("<strong>已取消下载</strong> 需要先确认保存位置", "error");
+    return;
+  }
+
+  downloadButton.disabled = true;
+  bulkDownloadButton.disabled = true;
+  downloadStatus.textContent = `已加入队列：${downloadable.length} 首`;
+  downloadMeter.value = 8;
+  try {
+    const response = await fetch("/api/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: downloadable.map((track) => track.id), downloadDir: targetDir })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "加入下载失败");
+    upsertJob({
+      ...data.job,
+      title: downloadable.length === 1 ? downloadable[0].title : `${downloadable.length} 首歌曲`,
+      total: downloadable.length,
+      downloadDir: targetDir
+    });
+    pollJob(data.job.id, downloadable.length);
+  } catch (error) {
+    downloadButton.disabled = !selectedTrack?.downloadable;
+    bulkDownloadButton.disabled = selectedTracks().length === 0;
+    downloadMeter.value = 0;
+    downloadStatus.textContent = error.message;
+    setStatus(`<strong>下载失败</strong> ${escapeHtml(error.message)}`, "error");
+  }
+}
+
+async function pollJob(jobId, total) {
+  let ticks = 0;
+  const timer = window.setInterval(async () => {
+    ticks += 1;
+    downloadMeter.value = Math.min(92, 12 + ticks * 7);
+    try {
+      const response = await fetch(`/api/jobs/${jobId}`);
+      const data = await response.json();
+      const job = data.job;
+      if (!job) throw new Error("任务不存在");
+      upsertJob(job);
+      downloadStatus.textContent = job.message || job.status;
+
+      if (job.status === "done") {
+        window.clearInterval(timer);
+        downloadMeter.value = 100;
+        downloadButton.disabled = !selectedTrack?.downloadable;
+        syncSelectionUI();
+        setStatus(`<strong>下载完成</strong> ${escapeHtml(job.message || `完成下载 ${total} 首歌曲`)}`);
+        copyJobFilesToBrowserDirectory(job).catch((error) => {
+          setStatus(`<strong>浏览器目录写入失败</strong> ${escapeHtml(error.message)}`, "error");
+        });
+      }
+      if (job.status === "error") {
+        window.clearInterval(timer);
+        downloadMeter.value = 0;
+        downloadButton.disabled = !selectedTrack?.downloadable;
+        syncSelectionUI();
+        setStatus(`<strong>下载失败</strong> ${escapeHtml(job.message)}`, "error");
+      }
+    } catch (error) {
+      window.clearInterval(timer);
+      downloadMeter.value = 0;
+      downloadButton.disabled = !selectedTrack?.downloadable;
+      syncSelectionUI();
+      downloadStatus.textContent = error.message;
+      setStatus(`<strong>任务状态异常</strong> ${escapeHtml(error.message)}`, "error");
+    }
+  }, 1600);
+}
+
+async function detectApi() {
+  try {
+    const response = await fetch("/api/health", { cache: "no-store" });
+    const data = await response.json();
+    apiOnline = Boolean(response.ok && data.ok);
+    if (apiOnline) {
+      defaultDownloadDir = data.config?.downloadDir || defaultDownloadDir;
+      applyDownloadDir(localStorage.getItem("musicdl.downloadDir") || defaultDownloadDir, false);
+      browserDirHandle = await loadBrowserDirHandle();
+      if (browserDirHandle) browserDirName = localStorage.getItem("musicdl.browserDirName") || browserDirHandle.name;
+      updateBrowserDirStatus();
+      setStatus("<strong>已连接</strong> 搜索和下载会调用本地 musicdl 后端");
+      return;
+    }
+    throw new Error("API offline");
+  } catch {
+    apiOnline = false;
+    setStatus("<strong>静态预览模式</strong> 请用 python3 server.py 启动，搜索和下载才会真正工作", "error");
+  } finally {
+    updateBrowserDirStatus();
+    syncSelectionUI();
+  }
+}
+
+chips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    requestAnimationFrame(() => {
+      chip.classList.toggle("active", chip.querySelector("input").checked);
+      renderResults();
+    });
+  });
+});
+
+segmentedButtons.forEach((button) => {
+  button.addEventListener("click", () => {
+    segmentedButtons.forEach((item) => item.classList.remove("active"));
+    button.classList.add("active");
+    selectedQuality = button.textContent.trim();
+    renderResults();
+  });
+});
+
+searchButton.addEventListener("click", () => {
+  if (apiOnline) searchRealMusic();
+  else renderResults();
+});
+searchInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") searchButton.click();
+});
+searchInput.addEventListener("input", () => {
+  if (!apiOnline) renderResults();
+});
+selectAllBox.addEventListener("change", (event) => selectAllVisible(event.target.checked));
+clearSelectionButton.addEventListener("click", clearSelection);
+clearJobsButton.addEventListener("click", () => {
+  jobs = [];
+  renderJobs();
+});
+bulkDownloadButton.addEventListener("click", () => downloadTracks(selectedTracks()));
+downloadButton.addEventListener("click", () => downloadTracks([selectedTrack]));
+chooseDirButton.addEventListener("click", async () => {
+  const chosen = await openDirDialog();
+  if (chosen) {
+    try {
+      await persistDownloadDir(chosen);
+      setStatus(`<strong>保存位置已更新</strong> ${escapeHtml(downloadDir)}`);
+    } catch (error) {
+      setStatus(`<strong>保存位置无效</strong> ${escapeHtml(error.message)}`, "error");
+    }
+  }
+});
+downloadSettingsButton.addEventListener("click", () => chooseDirButton.click());
+browserDirButton.addEventListener("click", async () => {
+  try {
+    await chooseBrowserDirectory();
+    setStatus(`<strong>浏览器目录已授权</strong> ${escapeHtml(browserDirName)}`);
+    closeDirDialog(downloadDir);
+  } catch (error) {
+    if (error.name !== "AbortError") setStatus(`<strong>选择目录失败</strong> ${escapeHtml(error.message)}`, "error");
+  }
+});
+closeDirDialogButton.addEventListener("click", () => closeDirDialog(null));
+useDefaultDirButton.addEventListener("click", () => {
+  downloadDirInput.value = defaultDownloadDir;
+});
+confirmDirButton.addEventListener("click", () => closeDirDialog(downloadDirInput.value.trim() || defaultDownloadDir));
+downloadDirInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") closeDirDialog(downloadDirInput.value.trim() || defaultDownloadDir);
+  if (event.key === "Escape") closeDirDialog(null);
+});
+playButton.addEventListener("click", () => {
+  document.body.classList.toggle("is-playing");
+});
+
+renderResults();
+renderJobs();
+updateInspector(selectedTrack);
+applyDownloadDir(downloadDir, false);
+detectApi();

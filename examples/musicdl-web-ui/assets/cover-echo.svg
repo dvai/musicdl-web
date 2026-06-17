@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" role="img" aria-label="Echo album cover">
+  <rect width="720" height="720" fill="#111417"/>
+  <path d="M0 0h720v720H0Z" fill="#111417"/>
+  <g fill="none" stroke-linecap="round">
+    <circle cx="360" cy="360" r="86" stroke="#f4c95d" stroke-width="22"/>
+    <circle cx="360" cy="360" r="162" stroke="#29d3b0" stroke-width="14" opacity=".8"/>
+    <circle cx="360" cy="360" r="238" stroke="#ff5f7a" stroke-width="10" opacity=".62"/>
+    <circle cx="360" cy="360" r="306" stroke="#f5f1e8" stroke-width="6" opacity=".28"/>
+  </g>
+  <path d="M0 452c84-42 163-42 236 0s151 42 236 0 164-42 248 0v268H0Z" fill="#08090a" opacity=".68"/>
+  <path d="M162 582h396" stroke="#f5f1e8" stroke-width="7" stroke-linecap="round" opacity=".6"/>
+  <path d="M236 625h248" stroke="#f4c95d" stroke-width="7" stroke-linecap="round"/>
+</svg>
