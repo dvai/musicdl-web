@@ -1,9 +1,3 @@
-const demoTracks = [
-  { id: "demo-1", title: "晴空候机厅", artist: "Raina", album: "City Lights", duration: "03:58", size: "29.6 MB", quality: "FLAC", source: "QQMusicClient", cover: "./assets/cover-aurora.svg", downloadable: false },
-  { id: "demo-2", title: "逆光轨迹", artist: "Lumen", album: "After Hours", duration: "04:12", size: "31.8 MB", quality: "Hi-Res", source: "MiguMusicClient", cover: "./assets/cover-neon.svg", downloadable: false },
-  { id: "demo-3", title: "午夜电台", artist: "Northline", album: "FM 02:17", duration: "03:27", size: "9.4 MB", quality: "MP3", source: "NeteaseMusicClient", cover: "./assets/cover-pulse.svg", downloadable: false }
-];
-
 const localCovers = [
   "./assets/cover-aurora.svg",
   "./assets/cover-neon.svg",
@@ -14,7 +8,6 @@ const localCovers = [
 const resultsBody = document.querySelector("#resultsBody");
 const searchInput = document.querySelector("#searchInput");
 const searchButton = document.querySelector("#searchButton");
-const playButton = document.querySelector("#playButton");
 const downloadButton = document.querySelector("#downloadButton");
 const appStatus = document.querySelector("#appStatus");
 const downloadStatus = document.querySelector("#downloadStatus");
@@ -25,6 +18,12 @@ const sidebarDownloadDir = document.querySelector("#sidebarDownloadDir");
 const chooseDirButton = document.querySelector("#chooseDirButton");
 const downloadSettingsButton = document.querySelector("#downloadSettingsButton");
 const selectAllBox = document.querySelector("#selectAllBox");
+const searchLimitSelect = document.querySelector("#searchLimitSelect");
+const pageSizeSelect = document.querySelector("#pageSizeSelect");
+const resultsSummary = document.querySelector("#resultsSummary");
+const prevPageButton = document.querySelector("#prevPageButton");
+const nextPageButton = document.querySelector("#nextPageButton");
+const pageIndicator = document.querySelector("#pageIndicator");
 const bulkBar = document.querySelector("#bulkBar");
 const bulkCount = document.querySelector("#bulkCount");
 const bulkDir = document.querySelector("#bulkDir");
@@ -41,10 +40,13 @@ const chips = [...document.querySelectorAll(".source-chip")];
 const segmentedButtons = [...document.querySelectorAll(".segmented button")];
 
 let apiOnline = false;
-let tracks = demoTracks.map(normalizeTrack);
-let selectedTrack = tracks[0];
+let tracks = [];
+let selectedTrack = null;
 let selectedQuality = "全部";
 let selectedIds = new Set();
+let currentPage = 1;
+let pageSize = 20;
+let lastSearchMeta = { total: 0, limitPerSource: 50, counts: {} };
 let downloadDir = localStorage.getItem("musicdl.downloadDir") || "musicdl_outputs";
 let defaultDownloadDir = "musicdl_outputs";
 let pendingDirResolver = null;
@@ -110,28 +112,41 @@ function visibleTracks() {
   return tracks.filter((track) => {
     const sourceMatch = sources.length === 0 || sources.includes(track.source);
     const qualityMatch = selectedQuality === "全部" || track.quality === selectedQuality || (selectedQuality === "无损" && ["FLAC", "HI-RES", "WAV", "APE"].includes(track.quality)) || (selectedQuality === "高码率" && ["AAC", "MP3", "M4A"].includes(track.quality));
-    const keywordMatch = apiOnline || !keyword || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(keyword) || keyword.includes("周杰伦");
+    const keywordMatch = apiOnline || !keyword || `${track.title} ${track.artist} ${track.album}`.toLowerCase().includes(keyword);
     return sourceMatch && qualityMatch && keywordMatch;
   });
 }
 
+function pageCountFor(items) {
+  return Math.max(1, Math.ceil(items.length / pageSize));
+}
+
+function pagedTracks(items) {
+  const pageCount = pageCountFor(items);
+  currentPage = Math.min(Math.max(1, currentPage), pageCount);
+  const start = (currentPage - 1) * pageSize;
+  return items.slice(start, start + pageSize);
+}
+
 function visibleDownloadableTracks() {
-  return visibleTracks().filter((track) => track.downloadable);
+  return pagedTracks(visibleTracks()).filter((track) => track.downloadable);
 }
 
 function renderResults() {
   const filtered = visibleTracks();
+  const pageItems = pagedTracks(filtered);
   resultsBody.innerHTML = "";
 
   if (filtered.length === 0) {
     const row = document.createElement("tr");
-    row.innerHTML = '<td colspan="6">没有匹配结果，换个关键词或音源试试。</td>';
+    row.innerHTML = '<td colspan="6" class="empty-results">输入关键词后开始搜索。</td>';
     resultsBody.appendChild(row);
+    syncPaginationUI(filtered);
     syncSelectionUI();
     return;
   }
 
-  filtered.forEach((track) => {
+  pageItems.forEach((track) => {
     const checked = selectedIds.has(track.id);
     const row = document.createElement("tr");
     row.className = track.id === selectedTrack?.id ? "selected" : "";
@@ -172,11 +187,36 @@ function renderResults() {
     });
     resultsBody.appendChild(row);
   });
+  syncPaginationUI(filtered);
   syncSelectionUI();
 }
 
+function syncPaginationUI(filtered = visibleTracks()) {
+  const pageCount = pageCountFor(filtered);
+  const start = filtered.length === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const end = Math.min(filtered.length, currentPage * pageSize);
+  const sourceText = Object.entries(lastSearchMeta.counts || {})
+    .map(([source, count]) => `${source.replace("MusicClient", "")}: ${count}`)
+    .join(" / ");
+  resultsSummary.textContent = filtered.length
+    ? `显示 ${start}-${end} / ${filtered.length} 首；每源最多加载 ${lastSearchMeta.limitPerSource || searchLimitSelect.value} 首${sourceText ? `（${sourceText}）` : ""}`
+    : "暂无搜索结果";
+  pageIndicator.textContent = `${currentPage} / ${pageCount}`;
+  prevPageButton.disabled = currentPage <= 1;
+  nextPageButton.disabled = currentPage >= pageCount;
+}
+
 function updateInspector(track) {
-  if (!track) return;
+  if (!track) {
+    document.querySelector("#inspectTitle").textContent = "未选择歌曲";
+    document.querySelector("#inspectCover").src = "./assets/cover-aurora.svg";
+    document.querySelector("#inspectArtist").textContent = "--";
+    document.querySelector("#inspectAlbum").textContent = "--";
+    document.querySelector("#inspectDuration").textContent = "--";
+    document.querySelector("#inspectSize").textContent = "--";
+    downloadButton.disabled = true;
+    return;
+  }
   document.querySelector("#inspectTitle").textContent = track.title;
   document.querySelector("#inspectCover").src = track.cover;
   document.querySelector("#inspectArtist").textContent = track.artist;
@@ -425,17 +465,19 @@ async function searchRealMusic() {
   setStatus("<strong>搜索中...</strong> 正在调用 musicdl 音源");
   searchButton.disabled = true;
   searchInput.disabled = true;
+  currentPage = 1;
   clearSelection();
   try {
     const response = await fetch("/api/search", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ keyword, sources: selectedSources() })
+      body: JSON.stringify({ keyword, sources: selectedSources(), limitPerSource: searchLimitSelect.value })
     });
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "搜索失败");
 
     tracks = data.items.map(normalizeTrack);
+    lastSearchMeta = { total: tracks.length, limitPerSource: data.limitPerSource, counts: data.counts || {} };
     selectedTrack = tracks[0] || null;
     renderResults();
     if (selectedTrack) updateInspector(selectedTrack);
@@ -572,6 +614,7 @@ segmentedButtons.forEach((button) => {
     segmentedButtons.forEach((item) => item.classList.remove("active"));
     button.classList.add("active");
     selectedQuality = button.textContent.trim();
+    currentPage = 1;
     renderResults();
   });
 });
@@ -584,7 +627,26 @@ searchInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") searchButton.click();
 });
 searchInput.addEventListener("input", () => {
-  if (!apiOnline) renderResults();
+  if (!apiOnline) {
+    currentPage = 1;
+    renderResults();
+  }
+});
+searchLimitSelect.addEventListener("change", () => {
+  if (apiOnline) searchRealMusic();
+});
+pageSizeSelect.addEventListener("change", () => {
+  pageSize = Number(pageSizeSelect.value) || 20;
+  currentPage = 1;
+  renderResults();
+});
+prevPageButton.addEventListener("click", () => {
+  currentPage = Math.max(1, currentPage - 1);
+  renderResults();
+});
+nextPageButton.addEventListener("click", () => {
+  currentPage += 1;
+  renderResults();
 });
 selectAllBox.addEventListener("change", (event) => selectAllVisible(event.target.checked));
 clearSelectionButton.addEventListener("click", clearSelection);
@@ -623,9 +685,6 @@ confirmDirButton.addEventListener("click", () => closeDirDialog(downloadDirInput
 downloadDirInput.addEventListener("keydown", (event) => {
   if (event.key === "Enter") closeDirDialog(downloadDirInput.value.trim() || defaultDownloadDir);
   if (event.key === "Escape") closeDirDialog(null);
-});
-playButton.addEventListener("click", () => {
-  document.body.classList.toggle("is-playing");
 });
 
 renderResults();

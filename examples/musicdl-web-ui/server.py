@@ -41,6 +41,16 @@ DEFAULT_SOURCES = [
     "KuwoMusicClient",
     "QianqianMusicClient",
 ]
+DEFAULT_SEARCH_LIMIT_PER_SOURCE = 50
+MAX_SEARCH_LIMIT_PER_SOURCE = 200
+
+
+def clamp_int(value, default: int, lower: int, upper: int) -> int:
+    try:
+        number = int(value)
+    except Exception:
+        number = default
+    return max(lower, min(upper, number))
 
 
 def clean_text(value, fallback: str = "") -> str:
@@ -197,18 +207,28 @@ class MusicdlWebHandler(SimpleHTTPRequestHandler):
                 keyword = clean_text(data.get("keyword"))
                 sources = [clean_text(s) for s in data.get("sources", []) if clean_text(s)]
                 sources = sources or DEFAULT_SOURCES
+                limit_per_source = clamp_int(data.get("limitPerSource"), DEFAULT_SEARCH_LIMIT_PER_SOURCE, 5, MAX_SEARCH_LIMIT_PER_SOURCE)
                 if not keyword:
                     response_json(self, HTTPStatus.BAD_REQUEST, {"ok": False, "error": "请输入搜索关键词"})
                     return
-                client = musicdl.MusicClient(music_sources=sources)
+                search_cfg = {
+                    source: {
+                        "search_size_per_source": limit_per_source,
+                        "search_size_per_page": min(20, limit_per_source),
+                    }
+                    for source in sources
+                }
+                client = musicdl.MusicClient(music_sources=sources, init_music_clients_cfg=search_cfg)
                 search_results = client.search(keyword=keyword)
                 items = []
+                counts = {}
                 for songs in search_results.values():
-                    for song in songs:
+                    for song in songs[:limit_per_source]:
                         item_id = uuid.uuid4().hex
                         SEARCH_CACHE[item_id] = song
                         items.append(song_to_payload(song, item_id))
-                response_json(self, HTTPStatus.OK, {"ok": True, "items": items})
+                        counts[song.source] = counts.get(song.source, 0) + 1
+                response_json(self, HTTPStatus.OK, {"ok": True, "items": items, "limitPerSource": limit_per_source, "counts": counts})
                 return
             if path == "/api/config":
                 config = save_config(read_json(self))

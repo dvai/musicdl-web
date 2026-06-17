@@ -51,7 +51,7 @@
         <section class="topbar" aria-label="搜索控制">
           <div class="search-field">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
-            <input id="searchInput" type="search" value="周杰伦" aria-label="搜索关键词">
+            <input id="searchInput" type="search" placeholder="输入歌名、歌手或专辑" aria-label="搜索关键词">
             <button id="searchButton" type="button">搜索</button>
           </div>
           <div class="quick-actions">
@@ -64,65 +64,6 @@
           </div>
         </section>
         <p id="appStatus" class="app-status" role="status">正在连接本地 musicdl 服务...</p>
-
-        <section class="hero-grid">
-          <div class="now-playing">
-            <div class="cover-stack" aria-hidden="true">
-              <img class="cover cover-back" src="./assets/cover-echo.svg" alt="">
-              <img class="cover cover-mid" src="./assets/cover-neon.svg" alt="">
-              <img class="cover cover-front" src="./assets/cover-aurora.svg" alt="">
-            </div>
-            <div class="track-focus">
-              <p class="eyebrow">正在解析</p>
-              <h1>夜航模式</h1>
-              <p class="artist">MiguMusicClient / QQMusicClient / KuwoMusicClient</p>
-              <div class="waveform" aria-hidden="true">
-                <span></span><span></span><span></span><span></span><span></span><span></span>
-                <span></span><span></span><span></span><span></span><span></span><span></span>
-              </div>
-              <div class="player-controls">
-                <button class="icon-button" type="button" title="上一首">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 20 9 12l10-8v16ZM5 19V5"/></svg>
-                </button>
-                <button id="playButton" class="play-button" type="button" title="播放预览">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7-11-7Z"/></svg>
-                </button>
-                <button class="icon-button" type="button" title="下一首">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 4 10 8-10 8V4Zm14 1v14"/></svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="download-panel">
-            <div class="panel-header">
-              <div>
-                <p class="eyebrow">队列</p>
-                <h2>下载状态</h2>
-              </div>
-              <span class="status-dot">在线</span>
-            </div>
-            <div class="progress-list">
-              <article class="progress-row">
-                <img src="./assets/cover-neon.svg" alt="">
-                <div>
-                  <strong>等待任务</strong>
-                  <small id="downloadStatus">下载队列空闲</small>
-                </div>
-                <meter id="downloadMeter" min="0" max="100" value="0">0%</meter>
-              </article>
-            </div>
-            <div class="job-list-wrap">
-              <div class="mini-header">
-                <span>最近任务</span>
-                <button id="clearJobsButton" type="button">清空</button>
-              </div>
-              <div id="jobList" class="job-list">
-                <p class="empty-jobs">暂无下载任务</p>
-              </div>
-            </div>
-          </div>
-        </section>
 
         <section class="source-strip" aria-label="音源选择">
           <label class="source-chip active"><input type="checkbox" checked value="QQMusicClient">QQ</label>
@@ -140,10 +81,21 @@
                 <p class="eyebrow">结果</p>
                 <h2>搜索列表</h2>
               </div>
-              <div class="segmented" role="tablist" aria-label="品质">
-                <button class="active" type="button">全部</button>
-                <button type="button">无损</button>
-                <button type="button">高码率</button>
+              <div class="result-tools">
+                <label class="mini-select">
+                  <span>每源</span>
+                  <select id="searchLimitSelect" aria-label="每个音源搜索数量">
+                    <option value="20">20</option>
+                    <option value="50" selected>50</option>
+                    <option value="100">100</option>
+                    <option value="200">200</option>
+                  </select>
+                </label>
+                <div class="segmented" role="tablist" aria-label="品质">
+                  <button class="active" type="button">全部</button>
+                  <button type="button">无损</button>
+                  <button type="button">高码率</button>
+                </div>
               </div>
             </div>
 
@@ -167,13 +119,29 @@
                 <tbody id="resultsBody"></tbody>
               </table>
             </div>
+            <div class="pagination-bar">
+              <span id="resultsSummary">暂无搜索结果</span>
+              <div class="pager-controls">
+                <label class="mini-select">
+                  <span>每页</span>
+                  <select id="pageSizeSelect" aria-label="每页显示数量">
+                    <option value="10">10</option>
+                    <option value="20" selected>20</option>
+                    <option value="50">50</option>
+                  </select>
+                </label>
+                <button id="prevPageButton" class="secondary-action" type="button">上一页</button>
+                <span id="pageIndicator">1 / 1</span>
+                <button id="nextPageButton" class="secondary-action" type="button">下一页</button>
+              </div>
+            </div>
           </div>
 
           <aside class="inspector">
             <div class="panel-header">
               <div>
                 <p class="eyebrow">详情</p>
-                <h2 id="inspectTitle">晴空候机厅</h2>
+                <h2 id="inspectTitle">未选择歌曲</h2>
               </div>
               <button class="icon-button" type="button" title="收藏">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 21-1.4-1.3C5.4 15 2 12 2 8.2 2 5.2 4.4 3 7.4 3c1.7 0 3.3.8 4.6 2 1.3-1.2 2.9-2 4.6-2 3 0 5.4 2.2 5.4 5.2 0 3.8-3.4 6.8-8.6 11.5L12 21Z"/></svg>
@@ -183,16 +151,44 @@
             <img id="inspectCover" class="inspect-cover" src="./assets/cover-aurora.svg" alt="当前歌曲封面">
 
             <dl class="meta-list">
-              <div><dt>歌手</dt><dd id="inspectArtist">Raina</dd></div>
-              <div><dt>专辑</dt><dd id="inspectAlbum">City Lights</dd></div>
-              <div><dt>时长</dt><dd id="inspectDuration">03:58</dd></div>
-              <div><dt>文件</dt><dd id="inspectSize">29.6 MB</dd></div>
+              <div><dt>歌手</dt><dd id="inspectArtist">--</dd></div>
+              <div><dt>专辑</dt><dd id="inspectAlbum">--</dd></div>
+              <div><dt>时长</dt><dd id="inspectDuration">--</dd></div>
+              <div><dt>文件</dt><dd id="inspectSize">--</dd></div>
             </dl>
 
             <button id="downloadButton" class="primary-action" type="button">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
               加入下载
             </button>
+
+            <div class="download-panel compact-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">队列</p>
+                  <h2>下载状态</h2>
+                </div>
+                <span class="status-dot">在线</span>
+              </div>
+              <div class="progress-list">
+                <article class="progress-row">
+                  <div>
+                    <strong>等待任务</strong>
+                    <small id="downloadStatus">下载队列空闲</small>
+                  </div>
+                  <meter id="downloadMeter" min="0" max="100" value="0">0%</meter>
+                </article>
+              </div>
+              <div class="job-list-wrap">
+                <div class="mini-header">
+                  <span>最近任务</span>
+                  <button id="clearJobsButton" type="button">清空</button>
+                </div>
+                <div id="jobList" class="job-list">
+                  <p class="empty-jobs">暂无下载任务</p>
+                </div>
+              </div>
+            </div>
           </aside>
         </section>
       </main>
