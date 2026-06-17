@@ -38,6 +38,21 @@ const useDefaultDirButton = document.querySelector("#useDefaultDirButton");
 const confirmDirButton = document.querySelector("#confirmDirButton");
 const chips = [...document.querySelectorAll(".source-chip")];
 const segmentedButtons = [...document.querySelectorAll(".segmented button")];
+const navItems = [...document.querySelectorAll(".nav-item[data-view]")];
+const searchViewNodes = [...document.querySelectorAll(".search-view")];
+const playlistView = document.querySelector("#playlistView");
+const neteaseUidInput = document.querySelector("#neteaseUidInput");
+const neteaseCookieInput = document.querySelector("#neteaseCookieInput");
+const qqUinInput = document.querySelector("#qqUinInput");
+const qqCookieInput = document.querySelector("#qqCookieInput");
+const saveNeteaseAccountButton = document.querySelector("#saveNeteaseAccountButton");
+const saveQqAccountButton = document.querySelector("#saveQqAccountButton");
+const loadNeteasePlaylistsButton = document.querySelector("#loadNeteasePlaylistsButton");
+const loadQqPlaylistsButton = document.querySelector("#loadQqPlaylistsButton");
+const neteasePlaylistList = document.querySelector("#neteasePlaylistList");
+const qqPlaylistList = document.querySelector("#qqPlaylistList");
+const neteaseAccountBadge = document.querySelector("#neteaseAccountBadge");
+const qqAccountBadge = document.querySelector("#qqAccountBadge");
 
 let apiOnline = false;
 let tracks = [];
@@ -53,6 +68,7 @@ let pendingDirResolver = null;
 let jobs = [];
 let browserDirHandle = null;
 let browserDirName = localStorage.getItem("musicdl.browserDirName") || "";
+let accountState = {};
 
 const directoryDb = {
   name: "musicdl-web-ui",
@@ -76,6 +92,34 @@ function shortenPath(path) {
 
 function displayTargetDir() {
   return browserDirHandle ? `浏览器目录：${browserDirName || browserDirHandle.name}` : downloadDir;
+}
+
+function platformName(platform) {
+  return platform === "netease" ? "网易云" : "QQ 音乐";
+}
+
+function platformSourceName(platform) {
+  return platform === "netease" ? "NeteaseMusicClient" : "QQMusicClient";
+}
+
+function resetQualityFilter() {
+  selectedQuality = "全部";
+  segmentedButtons.forEach((button) => button.classList.toggle("active", button.textContent.trim() === "全部"));
+}
+
+function switchView(view) {
+  const targetView = view === "playlists" ? "playlists" : "search";
+  searchViewNodes.forEach((node) => {
+    node.hidden = targetView !== "search";
+  });
+  playlistView.hidden = targetView !== "playlists";
+  navItems.forEach((item) => item.classList.toggle("active", item.dataset.view === targetView));
+
+  if (view === "downloads") {
+    switchView("search");
+    document.querySelector(".download-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  if (view === "settings") chooseDirButton.click();
 }
 
 function selectedSources() {
@@ -356,6 +400,174 @@ function updateBrowserDirStatus() {
   browserDirStatus.textContent = "可调用系统目录选择器；授权后会记住这个目录。";
 }
 
+function applyAccountConfig(accounts = {}) {
+  accountState = accounts || {};
+  const netease = accountState.netease || {};
+  const qq = accountState.qq || {};
+
+  if (netease.uid && !neteaseUidInput.value) neteaseUidInput.value = netease.uid;
+  if (qq.uin && !qqUinInput.value) qqUinInput.value = qq.uin;
+
+  neteaseAccountBadge.textContent = netease.uid || netease.hasCookies ? "已关联" : "未关联";
+  qqAccountBadge.textContent = qq.uin || qq.hasCookies ? "已关联" : "未关联";
+  neteaseAccountBadge.classList.toggle("muted", !(netease.uid || netease.hasCookies));
+  qqAccountBadge.classList.toggle("muted", !(qq.uin || qq.hasCookies));
+}
+
+function accountPayload(platform) {
+  if (platform === "netease") {
+    return {
+      platform,
+      uid: neteaseUidInput.value.trim(),
+      cookies: neteaseCookieInput.value.trim()
+    };
+  }
+  return {
+    platform,
+    uin: qqUinInput.value.trim(),
+    cookies: qqCookieInput.value.trim()
+  };
+}
+
+function playlistListElement(platform) {
+  return platform === "netease" ? neteasePlaylistList : qqPlaylistList;
+}
+
+function setPlaylistLoading(platform, message) {
+  playlistListElement(platform).innerHTML = `<p class="empty-results">${escapeHtml(message)}</p>`;
+}
+
+async function saveAccount(platform) {
+  if (!apiOnline) {
+    setStatus("<strong>后端未连接</strong> 请先启动本地 musicdl Web 服务", "error");
+    return false;
+  }
+  const payload = accountPayload(platform);
+  if (!payload.cookies) delete payload.cookies;
+  if (!payload.uid && !payload.uin && !payload.cookies) {
+    setStatus(`<strong>无法关联${platformName(platform)}</strong> 请填写账号 ID、主页链接或 Cookie`, "error");
+    return false;
+  }
+
+  const button = platform === "netease" ? saveNeteaseAccountButton : saveQqAccountButton;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/accounts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "关联失败");
+    applyAccountConfig(data.config?.accounts || {});
+    if (platform === "netease") neteaseCookieInput.value = "";
+    else qqCookieInput.value = "";
+    setStatus(`<strong>${platformName(platform)}已关联</strong> 现在可以获取歌单`);
+    return true;
+  } catch (error) {
+    setStatus(`<strong>关联失败</strong> ${escapeHtml(error.message)}`, "error");
+    return false;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function loadPlaylists(platform) {
+  if (!apiOnline) {
+    setStatus("<strong>后端未连接</strong> 请先启动本地 musicdl Web 服务", "error");
+    return;
+  }
+  const payload = accountPayload(platform);
+  const account = accountState[platform] || {};
+  if (!payload.uid && !payload.uin && !payload.cookies && !account.uid && !account.uin && !account.hasCookies) {
+    const saved = await saveAccount(platform);
+    if (!saved) return;
+  }
+
+  const button = platform === "netease" ? loadNeteasePlaylistsButton : loadQqPlaylistsButton;
+  button.disabled = true;
+  setPlaylistLoading(platform, `正在获取${platformName(platform)}歌单...`);
+  try {
+    const response = await fetch("/api/playlists", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "获取歌单失败");
+    renderPlaylists(platform, data.items || []);
+    setStatus(`<strong>歌单已加载</strong> ${platformName(platform)}共 ${data.items?.length || 0} 个歌单`);
+  } catch (error) {
+    setPlaylistLoading(platform, `${platformName(platform)}歌单获取失败：${error.message}`);
+    setStatus(`<strong>歌单获取失败</strong> ${escapeHtml(error.message)}`, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function renderPlaylists(platform, playlists) {
+  const list = playlistListElement(platform);
+  if (!playlists.length) {
+    list.innerHTML = `<p class="empty-results">没有获取到${platformName(platform)}歌单。</p>`;
+    return;
+  }
+  list.innerHTML = "";
+  playlists.forEach((playlist) => {
+    const card = document.createElement("article");
+    card.className = "playlist-card";
+    card.innerHTML = `
+      <button class="playlist-main" type="button">
+        <img src="${escapeHtml(playlist.cover || localCovers[platform === "netease" ? 1 : 2])}" alt="">
+        <span>
+          <strong>${escapeHtml(playlist.title)}</strong>
+          <small>${escapeHtml(platformName(platform))} · ${Number(playlist.count || 0)} 首</small>
+        </span>
+      </button>
+    `;
+    card.querySelector(".playlist-main").addEventListener("click", () => previewPlaylist(platform, playlist));
+    list.appendChild(card);
+  });
+}
+
+async function previewPlaylist(platform, playlist) {
+  if (!apiOnline) {
+    setStatus("<strong>后端未连接</strong> 请先启动本地 musicdl Web 服务", "error");
+    return;
+  }
+  setStatus(`<strong>正在读取歌单</strong> ${escapeHtml(playlist.title)}`);
+  try {
+    const response = await fetch("/api/playlists/tracks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ platform, url: playlist.url })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || "读取歌单失败");
+
+    tracks = (data.items || []).map(normalizeTrack);
+    selectedTrack = tracks[0] || null;
+    selectedIds = new Set();
+    currentPage = 1;
+    resetQualityFilter();
+    lastSearchMeta = {
+      total: tracks.length,
+      limitPerSource: tracks.length,
+      counts: { [platformSourceName(platform)]: tracks.length }
+    };
+    switchView("search");
+    renderResults();
+    updateInspector(selectedTrack);
+
+    if (!tracks.length) {
+      setStatus(`<strong>歌单为空</strong> ${escapeHtml(playlist.title)}`, "error");
+      return;
+    }
+    setStatus(`<strong>歌单已显示</strong> 共 ${tracks.length} 首；可单首下载或勾选后批量下载`);
+  } catch (error) {
+    setStatus(`<strong>歌单读取失败</strong> ${escapeHtml(error.message)}`, "error");
+  }
+}
+
 async function chooseBrowserDirectory() {
   if (!("showDirectoryPicker" in window)) {
     setStatus("<strong>浏览器不支持</strong> 请使用 Chrome 或 Edge 的本地地址打开", "error");
@@ -583,6 +795,7 @@ async function detectApi() {
     apiOnline = Boolean(response.ok && data.ok);
     if (apiOnline) {
       defaultDownloadDir = data.config?.downloadDir || defaultDownloadDir;
+      applyAccountConfig(data.config?.accounts || {});
       applyDownloadDir(localStorage.getItem("musicdl.downloadDir") || defaultDownloadDir, false);
       browserDirHandle = await loadBrowserDirHandle();
       if (browserDirHandle) browserDirName = localStorage.getItem("musicdl.browserDirName") || browserDirHandle.name;
@@ -593,6 +806,7 @@ async function detectApi() {
     throw new Error("API offline");
   } catch {
     apiOnline = false;
+    applyAccountConfig({});
     setStatus("<strong>静态预览模式</strong> 请用 python3 server.py 启动，搜索和下载才会真正工作", "error");
   } finally {
     updateBrowserDirStatus();
@@ -648,6 +862,13 @@ nextPageButton.addEventListener("click", () => {
   currentPage += 1;
   renderResults();
 });
+navItems.forEach((item) => {
+  item.addEventListener("click", () => switchView(item.dataset.view));
+});
+saveNeteaseAccountButton.addEventListener("click", () => saveAccount("netease"));
+saveQqAccountButton.addEventListener("click", () => saveAccount("qq"));
+loadNeteasePlaylistsButton.addEventListener("click", () => loadPlaylists("netease"));
+loadQqPlaylistsButton.addEventListener("click", () => loadPlaylists("qq"));
 selectAllBox.addEventListener("change", (event) => selectAllVisible(event.target.checked));
 clearSelectionButton.addEventListener("click", clearSelection);
 clearJobsButton.addEventListener("click", () => {

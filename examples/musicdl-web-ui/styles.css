@@ -314,6 +314,11 @@ h2 {
   background: currentColor;
 }
 
+.status-dot.muted {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
 .progress-list {
   display: grid;
   gap: 12px;
@@ -478,6 +483,115 @@ meter::-webkit-meter-optimum-value {
 
 .content-grid > * {
   min-width: 0;
+}
+
+.playlist-view[hidden],
+.search-view[hidden] {
+  display: none;
+}
+
+.playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.playlist-panel {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 16px 40px rgba(33, 55, 72, .08);
+}
+
+.account-form {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.account-form label {
+  display: grid;
+  gap: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.account-form input,
+.account-form textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  outline: 0;
+  background: #ffffff;
+  color: var(--text);
+  resize: vertical;
+}
+
+.account-form input:focus,
+.account-form textarea:focus {
+  border-color: rgba(47, 128, 237, .55);
+}
+
+.account-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.playlist-list {
+  display: grid;
+  gap: 10px;
+  max-height: 560px;
+  overflow: auto;
+  padding-right: 2px;
+}
+
+.playlist-card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #f8fbfd;
+}
+
+.playlist-main {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.playlist-main img {
+  width: 52px;
+  height: 52px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.playlist-main strong,
+.playlist-main small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-main small {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .segmented {
@@ -870,6 +984,10 @@ input:disabled {
     grid-template-columns: 1fr;
   }
 
+  .playlist-grid {
+    grid-template-columns: 1fr;
+  }
+
   .inspector {
     display: grid;
     grid-template-columns: 180px minmax(0, 1fr);
@@ -1032,7 +1150,9 @@ input:disabled {
   }
 
   .modal-actions .primary-action,
-  .modal-actions .secondary-action {
+  .modal-actions .secondary-action,
+  .account-actions .primary-action,
+  .account-actions .secondary-action {
     width: 100%;
   }
 }

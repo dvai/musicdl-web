@@ -18,19 +18,19 @@
         </a>
 
         <nav class="nav-list">
-          <button class="nav-item active" type="button" title="搜索">
+          <button class="nav-item active" type="button" title="搜索" data-view="search">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
             <span>搜索</span>
           </button>
-          <button class="nav-item" type="button" title="下载">
+          <button class="nav-item" type="button" title="下载" data-view="downloads">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></svg>
             <span>下载</span>
           </button>
-          <button class="nav-item" type="button" title="歌单">
+          <button class="nav-item" type="button" title="歌单" data-view="playlists">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM9 9l12-2"/></svg>
             <span>歌单</span>
           </button>
-          <button class="nav-item" type="button" title="设置">
+          <button class="nav-item" type="button" title="设置" data-view="settings">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm7.4-2.3a7.8 7.8 0 0 0 0-2.4l2-1.5-2-3.5-2.4 1a8.4 8.4 0 0 0-2-1.2L14.7 3h-5.4L9 5.6a8.4 8.4 0 0 0-2 1.2l-2.4-1-2 3.5 2 1.5a7.8 7.8 0 0 0 0 2.4l-2 1.5 2 3.5 2.4-1a8.4 8.4 0 0 0 2 1.2l.3 2.6h5.4l.3-2.6a8.4 8.4 0 0 0 2-1.2l2.4 1 2-3.5-2-1.5Z"/></svg>
             <span>设置</span>
           </button>
@@ -48,7 +48,7 @@
       </aside>
 
       <main class="workspace">
-        <section class="topbar" aria-label="搜索控制">
+        <section class="topbar search-view" aria-label="搜索控制">
           <div class="search-field">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m21 21-4.3-4.3m2.3-5.2a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z"/></svg>
             <input id="searchInput" type="search" placeholder="输入歌名、歌手或专辑" aria-label="搜索关键词">
@@ -65,7 +65,7 @@
         </section>
         <p id="appStatus" class="app-status" role="status">正在连接本地 musicdl 服务...</p>
 
-        <section class="source-strip" aria-label="音源选择">
+        <section class="source-strip search-view" aria-label="音源选择">
           <label class="source-chip active"><input type="checkbox" checked value="QQMusicClient">QQ</label>
           <label class="source-chip active"><input type="checkbox" checked value="NeteaseMusicClient">网易云</label>
           <label class="source-chip active"><input type="checkbox" checked value="MiguMusicClient">咪咕</label>
@@ -74,7 +74,65 @@
           <label class="source-chip"><input type="checkbox" value="YouTubeMusicClient">YouTube</label>
         </section>
 
-        <section class="content-grid">
+        <section id="playlistView" class="playlist-view" hidden>
+          <div class="playlist-grid">
+            <section class="playlist-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">网易云音乐</p>
+                  <h2>我的歌单</h2>
+                </div>
+                <span id="neteaseAccountBadge" class="status-dot muted">未关联</span>
+              </div>
+              <div class="account-form">
+                <label>
+                  <span>UID 或主页链接</span>
+                  <input id="neteaseUidInput" type="text" autocomplete="off" placeholder="例如 123456 或 music.163.com/#/user/home?id=123456">
+                </label>
+                <label>
+                  <span>Cookie（可选，用于私密歌单；不会回显）</span>
+                  <textarea id="neteaseCookieInput" rows="3" placeholder="从浏览器复制网易云 Cookie，可留空"></textarea>
+                </label>
+                <div class="account-actions">
+                  <button id="saveNeteaseAccountButton" class="secondary-action" type="button">关联网易云</button>
+                  <button id="loadNeteasePlaylistsButton" class="primary-action compact" type="button">获取歌单</button>
+                </div>
+              </div>
+              <div id="neteasePlaylistList" class="playlist-list">
+                <p class="empty-results">关联账号后获取网易云歌单。</p>
+              </div>
+            </section>
+
+            <section class="playlist-panel">
+              <div class="panel-header">
+                <div>
+                  <p class="eyebrow">QQ 音乐</p>
+                  <h2>我的歌单</h2>
+                </div>
+                <span id="qqAccountBadge" class="status-dot muted">未关联</span>
+              </div>
+              <div class="account-form">
+                <label>
+                  <span>QQ 号 / uin</span>
+                  <input id="qqUinInput" type="text" autocomplete="off" placeholder="例如 12345678">
+                </label>
+                <label>
+                  <span>Cookie（可选，用于私密歌单；不会回显）</span>
+                  <textarea id="qqCookieInput" rows="3" placeholder="从浏览器复制 QQ 音乐 Cookie，可留空"></textarea>
+                </label>
+                <div class="account-actions">
+                  <button id="saveQqAccountButton" class="secondary-action" type="button">关联 QQ 音乐</button>
+                  <button id="loadQqPlaylistsButton" class="primary-action compact" type="button">获取歌单</button>
+                </div>
+              </div>
+              <div id="qqPlaylistList" class="playlist-list">
+                <p class="empty-results">关联账号后获取 QQ 音乐歌单。</p>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <section class="content-grid search-view">
           <div class="results-panel">
             <div class="panel-header">
               <div>
