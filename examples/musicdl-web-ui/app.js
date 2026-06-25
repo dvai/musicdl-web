@@ -33,6 +33,7 @@ const dirDialog = document.querySelector("#dirDialog");
 const downloadDirInput = document.querySelector("#downloadDirInput");
 const browserDirButton = document.querySelector("#browserDirButton");
 const browserDirStatus = document.querySelector("#browserDirStatus");
+const downloadMp3Checkbox = document.querySelector("#downloadMp3Checkbox");
 const closeDirDialogButton = document.querySelector("#closeDirDialogButton");
 const useDefaultDirButton = document.querySelector("#useDefaultDirButton");
 const confirmDirButton = document.querySelector("#confirmDirButton");
@@ -68,6 +69,7 @@ let pendingDirResolver = null;
 let jobs = [];
 let browserDirHandle = null;
 let browserDirName = localStorage.getItem("musicdl.browserDirName") || "";
+let downloadMp3 = localStorage.getItem("musicdl.downloadMp3") === "true";
 let accountState = {};
 
 const directoryDb = {
@@ -92,6 +94,10 @@ function shortenPath(path) {
 
 function displayTargetDir() {
   return browserDirHandle ? `浏览器目录：${browserDirName || browserDirHandle.name}` : downloadDir;
+}
+
+function outputFormatLabel() {
+  return downloadMp3 ? "MP3" : "原格式";
 }
 
 function platformName(platform) {
@@ -300,11 +306,11 @@ function syncSelectionUI() {
 
   bulkBar.hidden = selected.length === 0;
   bulkCount.textContent = `已选择 ${selected.length} 首`;
-  bulkDir.textContent = `保存到 ${shortenPath(displayTargetDir())}`;
-  bulkDir.title = displayTargetDir();
+  bulkDir.textContent = `保存到 ${shortenPath(displayTargetDir())} · ${outputFormatLabel()}`;
+  bulkDir.title = `${displayTargetDir()} · ${outputFormatLabel()}`;
   bulkDownloadButton.disabled = selected.length === 0 || !apiOnline;
   sidebarDownloadDir.textContent = shortenPath(displayTargetDir());
-  sidebarDownloadDir.title = displayTargetDir();
+  sidebarDownloadDir.title = `${displayTargetDir()} · ${outputFormatLabel()}`;
 
   selectAllBox.disabled = visibleDownloadable.length === 0;
   selectAllBox.checked = visibleDownloadable.length > 0 && selectedVisible.length === visibleDownloadable.length;
@@ -331,11 +337,12 @@ function renderJobs() {
       done: "已完成",
       error: "失败"
     }[job.status] || job.status || "未知";
+    const formatLabel = job.outputFormat === "mp3" ? "MP3" : "原格式";
     return `
       <article class="job-item ${escapeHtml(job.status || "")}">
         <div>
           <strong>${escapeHtml(job.title || `${job.total || 0} 首歌曲`)}</strong>
-          <small title="${escapeHtml(job.finalDir || job.downloadDir || displayTargetDir())}">${escapeHtml(shortenPath(job.finalDir || job.downloadDir || displayTargetDir()))}</small>
+          <small title="${escapeHtml(job.finalDir || job.downloadDir || displayTargetDir())}">${escapeHtml(shortenPath(job.finalDir || job.downloadDir || displayTargetDir()))} · ${escapeHtml(formatLabel)}</small>
         </div>
         <span>${escapeHtml(statusLabel)}</span>
       </article>
@@ -398,6 +405,13 @@ function updateBrowserDirStatus() {
     return;
   }
   browserDirStatus.textContent = "可调用系统目录选择器；授权后会记住这个目录。";
+}
+
+function applyDownloadFormat(checked, remember = true) {
+  downloadMp3 = Boolean(checked);
+  downloadMp3Checkbox.checked = downloadMp3;
+  if (remember) localStorage.setItem("musicdl.downloadMp3", String(downloadMp3));
+  syncSelectionUI();
 }
 
 function applyAccountConfig(accounts = {}) {
@@ -727,7 +741,7 @@ async function downloadTracks(items) {
     const response = await fetch("/api/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ids: downloadable.map((track) => track.id), downloadDir: targetDir })
+      body: JSON.stringify({ ids: downloadable.map((track) => track.id), downloadDir: targetDir, outputFormat: downloadMp3 ? "mp3" : "source" })
     });
     const data = await response.json();
     if (!response.ok || !data.ok) throw new Error(data.error || "加入下载失败");
@@ -735,7 +749,8 @@ async function downloadTracks(items) {
       ...data.job,
       title: downloadable.length === 1 ? downloadable[0].title : `${downloadable.length} 首歌曲`,
       total: downloadable.length,
-      downloadDir: targetDir
+      downloadDir: targetDir,
+      outputFormat: downloadMp3 ? "mp3" : "source"
     });
     pollJob(data.job.id, downloadable.length);
   } catch (error) {
@@ -898,6 +913,10 @@ browserDirButton.addEventListener("click", async () => {
     if (error.name !== "AbortError") setStatus(`<strong>选择目录失败</strong> ${escapeHtml(error.message)}`, "error");
   }
 });
+downloadMp3Checkbox.addEventListener("change", (event) => {
+  applyDownloadFormat(event.target.checked);
+  setStatus(`<strong>下载格式已更新</strong> ${escapeHtml(outputFormatLabel())}`);
+});
 closeDirDialogButton.addEventListener("click", () => closeDirDialog(null));
 useDefaultDirButton.addEventListener("click", () => {
   downloadDirInput.value = defaultDownloadDir;
@@ -912,4 +931,5 @@ renderResults();
 renderJobs();
 updateInspector(selectedTrack);
 applyDownloadDir(downloadDir, false);
+applyDownloadFormat(downloadMp3, false);
 detectApi();

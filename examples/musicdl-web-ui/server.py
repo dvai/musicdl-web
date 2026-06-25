@@ -13,6 +13,8 @@ import sys
 import uuid
 import mimetypes
 import re
+import shutil
+import subprocess
 import requests
 from http import HTTPStatus
 from pathlib import Path
@@ -392,7 +394,60 @@ def resolve_playlist_track(item_id: str) -> SongInfo:
     return song_info
 
 
-def run_download(job_id: str, item_ids: list[str], download_dir: str) -> None:
+def unique_mp3_path(source_path: Path) -> Path:
+    target = source_path.with_suffix(".mp3")
+    if not target.exists() or target == source_path:
+        return target
+    counter = 1
+    while True:
+        candidate = target.with_name(f"{target.stem} ({counter}){target.suffix}")
+        if not candidate.exists():
+            return candidate
+        counter += 1
+
+
+def convert_song_to_mp3(song: SongInfo) -> SongInfo:
+    source_path = Path(song.save_path)
+    if source_path.suffix.lower() == ".mp3":
+        song.ext = "mp3"
+        return song
+    if not source_path.exists():
+        raise FileNotFoundError(f"下载文件不存在，无法转 MP3：{source_path}")
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("未找到 ffmpeg，无法保存为 MP3。请先安装 ffmpeg，或关闭“保存为 MP3”。")
+    mp3_path = unique_mp3_path(source_path)
+    command = [
+        ffmpeg,
+        "-y",
+        "-v",
+        "error",
+        "-i",
+        str(source_path),
+        "-vn",
+        "-map_metadata",
+        "0",
+        "-id3v2_version",
+        "3",
+        "-codec:a",
+        "libmp3lame",
+        "-b:a",
+        "320k",
+        str(mp3_path),
+    ]
+    completed = subprocess.run(command, check=False, capture_output=True, text=True)
+    if completed.returncode != 0 or (not mp3_path.exists()) or mp3_path.stat().st_size == 0:
+        raise RuntimeError(completed.stderr.strip() or f"转 MP3 失败：{source_path.name}")
+    with suppress(Exception):
+        source_path.unlink()
+    song.ext = "mp3"
+    song._save_path = str(mp3_path)
+    song.file_size_bytes = mp3_path.stat().st_size
+    song.file_size = f"{round(song.file_size_bytes / 1024 / 1024, 2)} MB"
+    return song
+
+
+def run_download(job_id: str, item_ids: list[str], download_dir: str, output_format: str = "source") -> None:
     JOBS[job_id].update({"status": "running", "message": "正在准备下载"})
     selected = [SongInfo.fromdict(SEARCH_CACHE[item_id].todict()) for item_id in item_ids if item_id in SEARCH_CACHE]
     preview_ids = [item_id for item_id in item_ids if item_id not in SEARCH_CACHE and item_id in PLAYLIST_TRACK_CACHE]
@@ -413,11 +468,20 @@ def run_download(job_id: str, item_ids: list[str], download_dir: str) -> None:
             song.work_dir = download_dir
         client = musicdl.MusicClient(music_sources=sorted({song.source for song in selected if song.source}))
         downloaded = client.download(selected)
+        if output_format == "mp3" and downloaded:
+            JOBS[job_id].update({"message": f"正在转为 MP3：0/{len(downloaded)}"})
+            converted = []
+            for index, song in enumerate(downloaded, start=1):
+                converted.append(convert_song_to_mp3(song))
+                JOBS[job_id].update({"message": f"正在转为 MP3：{index}/{len(downloaded)}"})
+            downloaded = converted
+        format_text = "MP3" if output_format == "mp3" else "原格式"
         JOBS[job_id].update(
             {
                 "status": "done",
-                "message": f"完成下载 {len(downloaded)} 首歌曲，已保存到 {download_dir}",
+                "message": f"完成下载 {len(downloaded)} 首歌曲（{format_text}），已保存到 {download_dir}",
                 "downloadDir": download_dir,
+                "outputFormat": output_format,
                 "downloads": [song.todict() for song in downloaded],
             }
         )
@@ -550,12 +614,13 @@ class MusicdlWebHandler(SimpleHTTPRequestHandler):
                 data = read_json(self)
                 item_ids = [clean_text(item_id) for item_id in data.get("ids", []) if clean_text(item_id)]
                 download_dir = prepare_download_dir(data.get("downloadDir") or load_config().get("downloadDir"))
+                output_format = "mp3" if clean_text(data.get("outputFormat")).lower() == "mp3" else "source"
                 if not item_ids:
                     response_json(self, HTTPStatus.BAD_REQUEST, {"ok": False, "error": "请选择要下载的歌曲"})
                     return
                 job_id = uuid.uuid4().hex
-                JOBS[job_id] = {"id": job_id, "status": "queued", "message": "已加入下载队列", "downloadDir": download_dir, "total": len(item_ids)}
-                EXECUTOR.submit(run_download, job_id, item_ids, download_dir)
+                JOBS[job_id] = {"id": job_id, "status": "queued", "message": "已加入下载队列", "downloadDir": download_dir, "outputFormat": output_format, "total": len(item_ids)}
+                EXECUTOR.submit(run_download, job_id, item_ids, download_dir, output_format)
                 response_json(self, HTTPStatus.ACCEPTED, {"ok": True, "job": JOBS[job_id]})
                 return
             response_json(self, HTTPStatus.NOT_FOUND, {"ok": False, "error": "API not found"})

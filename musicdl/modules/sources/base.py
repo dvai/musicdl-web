@@ -98,13 +98,14 @@ class BaseMusicClient():
         return sorted({m.decode("utf-8", "ignore") for p in root.rglob("*") if p.suffix in exts for m in pat.findall(p.read_bytes())})
     '''_initsession'''
     def _initsession(self):
-        if self.maintain_session and getattr(self, 'session', None) and getattr(self, 'audio_link_tester', None) and getattr(self, 'quark_audio_link_tester', None): self.session.headers = self.default_headers; return
+        if self.maintain_session and getattr(self, 'session', None) and getattr(self, 'audio_link_tester', None) and getattr(self, 'quark_audio_link_tester', None): self.session.headers = self.default_headers; return self.session
         curl_cffi = optionalimport('curl_cffi')
         if TYPE_CHECKING: import curl_cffi as curl_cffi
         self.session = requests.Session() if not self.enable_curl_cffi else curl_cffi.requests.Session()
         self.session.headers = self.default_headers
         self.audio_link_tester = AudioLinkTester(headers=copy.deepcopy(self.default_download_headers), cookies=copy.deepcopy(self.default_download_cookies))
         self.quark_audio_link_tester = AudioLinkTester(headers=copy.deepcopy(self.quark_default_download_headers), cookies=copy.deepcopy(self.quark_default_download_cookies))
+        return self.session
     '''_constructsearchurls'''
     def _constructsearchurls(self, keyword: str, rule: dict = None, request_overrides: dict = None) -> list:
         raise NotImplementedError('not to be implemented')
@@ -252,9 +253,10 @@ class BaseMusicClient():
         if 'cookies' not in kwargs: kwargs['cookies'] = self.default_cookies
         if 'impersonate' not in kwargs and self.enable_curl_cffi: kwargs['impersonate'] = random.choice(self.cc_impersonates)
         for _ in range(self.max_retries):
-            if not self.maintain_session: self._initsession(); self.random_update_ua and self.session.headers.update({'User-Agent': UserAgent().random})
+            session = self.session if self.maintain_session else self._initsession()
+            self.random_update_ua and session.headers.update({'User-Agent': UserAgent().random})
             proxies, resp = kwargs.pop('proxies', None) or self._autosetproxies(), None
-            try: (resp := self.session.get(url, proxies=proxies, **kwargs)).raise_for_status()
+            try: (resp := session.get(url, proxies=proxies, **kwargs)).raise_for_status()
             except Exception as err: self.logger_handle.error(f'{self.source}.get >>> {url} (Error: {err}; status={getattr(locals().get("resp"), "status_code", None)})', disable_print=self.disable_print); continue
             return resp
         return resp
@@ -263,9 +265,10 @@ class BaseMusicClient():
         if 'cookies' not in kwargs: kwargs['cookies'] = self.default_cookies
         if 'impersonate' not in kwargs and self.enable_curl_cffi: kwargs['impersonate'] = random.choice(self.cc_impersonates)
         for _ in range(self.max_retries):
-            if not self.maintain_session: self._initsession(); self.random_update_ua and self.session.headers.update({'User-Agent': UserAgent().random})
+            session = self.session if self.maintain_session else self._initsession()
+            self.random_update_ua and session.headers.update({'User-Agent': UserAgent().random})
             proxies, resp = kwargs.pop('proxies', None) or self._autosetproxies(), None
-            try: (resp := self.session.post(url, proxies=proxies, **kwargs)).raise_for_status()
+            try: (resp := session.post(url, proxies=proxies, **kwargs)).raise_for_status()
             except Exception as err: self.logger_handle.error(f'{self.source}.post >>> {url} (Error: {err}; status={getattr(locals().get("resp"), "status_code", None)})', disable_print=self.disable_print); continue
             return resp
         return resp

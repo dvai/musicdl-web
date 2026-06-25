@@ -948,6 +948,64 @@ input:disabled {
   color: var(--muted);
 }
 
+.format-toggle {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+  cursor: pointer;
+}
+
+.format-toggle input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.format-toggle span {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #e8eef3;
+  transition: background .18s ease, border-color .18s ease;
+}
+
+.format-toggle span::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(33, 55, 72, .22);
+  transition: transform .18s ease;
+}
+
+.format-toggle input:checked + span {
+  border-color: rgba(15, 139, 141, .45);
+  background: var(--gold);
+}
+
+.format-toggle input:checked + span::after {
+  transform: translateX(18px);
+}
+
+.format-toggle strong {
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;
