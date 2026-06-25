@@ -24,45 +24,59 @@ requirements.txt  运行依赖
 http://127.0.0.1:8765/
 ```
 
-## 打包为 Mac 应用
+## 打包为独立应用
 
-本机轻量包，依赖当前项目里的 `.venv`：
-
-```bash
-.venv/bin/python tools/build_macos_app.py
-```
-
-生成的应用在：
-
-```text
-dist/Musicdl Web.app
-```
-
-双击应用后会启动本地服务，并自动打开浏览器。
-
-独立分发包，适合发给别人直接打开：
+macOS 包需要在 macOS 上构建：
 
 ```bash
 .venv/bin/python -m pip install pyinstaller
 .venv/bin/python tools/build_standalone_macos_app.py
 ```
 
-生成的应用在：
+生成文件：
 
 ```text
-dist-standalone/Musicdl Web.app
+dist/mac/Musicdl Web.app
+dist/mac/Musicdl-Web-macOS-arm64.zip
 ```
 
-Mac 应用默认把配置保存到：
+Windows exe 需要在 Windows 上构建：
+
+```bat
+.venv\Scripts\python -m pip install pyinstaller
+.venv\Scripts\python tools\build_windows_exe.py
+```
+
+生成文件：
+
+```text
+dist/windows/Musicdl Web/Musicdl Web.exe
+dist/windows/Musicdl-Web-windows-x64.zip
+```
+
+应用启动后会打开本地网页：
+
+```text
+http://127.0.0.1:8765/
+```
+
+macOS 默认配置保存到：
 
 ```text
 ~/Library/Application Support/Musicdl Web/config.json
 ```
 
-默认下载目录是：
+Windows 默认配置保存到：
+
+```text
+%APPDATA%\Musicdl Web\config.json
+```
+
+默认下载目录：
 
 ```text
 ~/Music/Musicdl Web Downloads
+%USERPROFILE%\Music\Musicdl Web Downloads
 ```
 
 ## 功能

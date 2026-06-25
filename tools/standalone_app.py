@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import sys
 import time
 import traceback
@@ -28,6 +29,26 @@ def user_dir(relative_path: str) -> Path:
     return path
 
 
+def platform_user_paths() -> tuple[Path, Path, Path]:
+    system = platform.system().lower()
+    if system == "windows":
+        appdata = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming"))
+        app_support = appdata / "Musicdl Web"
+        downloads = Path.home() / "Music" / "Musicdl Web Downloads"
+        log_dir = app_support / "Logs"
+    elif system == "darwin":
+        app_support = Path.home() / "Library" / "Application Support" / "Musicdl Web"
+        downloads = Path.home() / "Music" / "Musicdl Web Downloads"
+        log_dir = Path.home() / "Library" / "Logs" / "musicdl"
+    else:
+        app_support = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "musicdl-web"
+        downloads = Path.home() / "Music" / "Musicdl Web Downloads"
+        log_dir = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")) / "musicdl-web"
+    for path in (app_support, downloads, log_dir):
+        path.mkdir(parents=True, exist_ok=True)
+    return app_support, downloads, log_dir
+
+
 def is_healthy() -> bool:
     try:
         with urllib.request.urlopen(HEALTH_URL, timeout=1) as response:
@@ -37,9 +58,7 @@ def is_healthy() -> bool:
 
 
 def configure_environment() -> Path:
-    app_support = user_dir("Library/Application Support/Musicdl Web")
-    downloads = user_dir("Music/Musicdl Web Downloads")
-    log_dir = user_dir("Library/Logs/musicdl")
+    app_support, downloads, log_dir = platform_user_paths()
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 
     os.environ.setdefault("MUSICDL_WEB_PORT", PORT)

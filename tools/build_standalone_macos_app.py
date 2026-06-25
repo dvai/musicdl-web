@@ -10,14 +10,16 @@ from pathlib import Path
 
 
 APP_NAME = "Musicdl Web"
+ZIP_NAME = "Musicdl-Web-macOS-arm64"
 
 
 def main() -> None:
     repo_root = Path(__file__).resolve().parents[1]
-    dist_path = repo_root / "dist-standalone"
-    work_path = repo_root / "build" / "pyinstaller"
-    spec_path = repo_root / "build" / "spec"
-    config_path = repo_root / "build" / "pyinstaller-config"
+    dist_root = repo_root / "dist"
+    dist_path = dist_root / "mac"
+    work_path = repo_root / "build" / "pyinstaller-mac"
+    spec_path = repo_root / "build" / "spec-mac"
+    config_path = repo_root / "build" / "pyinstaller-config-mac"
     app_path = dist_path / f"{APP_NAME}.app"
 
     pyinstaller = repo_root / ".venv" / "bin" / "pyinstaller"
@@ -64,8 +66,13 @@ def main() -> None:
     if not app_path.exists():
         raise SystemExit(f"App was not created: {app_path}")
 
+    collect_dir = dist_path / APP_NAME
+    if collect_dir.exists():
+        shutil.rmtree(collect_dir)
+
     subprocess.run(["/usr/bin/xattr", "-cr", str(app_path)], check=False)
     subprocess.run(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
+    subprocess.run(["/usr/bin/ditto", "-c", "-k", "--keepParent", str(app_path), str(dist_path / f"{ZIP_NAME}.zip")], check=True)
 
     print(app_path)
 
