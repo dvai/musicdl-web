@@ -5,5 +5,5 @@ import runpy
 
 
 if __name__ == "__main__":
-    server_path = Path(__file__).resolve().parent / "examples" / "musicdl-web-ui" / "server.py"
+    server_path = Path(__file__).resolve().parent / "web" / "server.py"
     runpy.run_path(str(server_path), run_name="__main__")

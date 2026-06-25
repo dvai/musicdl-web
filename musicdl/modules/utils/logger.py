@@ -11,6 +11,7 @@ import re
 import os
 import shutil
 import logging
+import tempfile
 import collections.abc
 import tabulate as tabmod
 from wcwidth import wcswidth
@@ -40,9 +41,15 @@ COLORS = {'red': '\033[31m', 'green': '\033[32m', 'yellow': '\033[33m', 'blue': 
 '''LoggerHandle'''
 class LoggerHandle():
     appname, appauthor = 'musicdl', 'zcjin'
-    os.makedirs((log_dir := user_log_dir(appname=appname, appauthor=appauthor)), exist_ok=True)
-    log_file_path = os.path.join(log_dir, "musicdl.log")
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", handlers=[logging.FileHandler(log_file_path, encoding="utf-8"), logging.StreamHandler()])
+    try:
+        os.makedirs((log_dir := user_log_dir(appname=appname, appauthor=appauthor)), exist_ok=True)
+        log_file_path = os.path.join(log_dir, "musicdl.log")
+        log_file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
+    except Exception:
+        os.makedirs((log_dir := os.path.join(tempfile.gettempdir(), "musicdl")), exist_ok=True)
+        log_file_path = os.path.join(log_dir, "musicdl.log")
+        log_file_handler = logging.FileHandler(log_file_path, encoding="utf-8")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s", handlers=[log_file_handler, logging.StreamHandler()])
     '''log'''
     @staticmethod
     def log(level, message): logging.getLogger(LoggerHandle.appname).log(level, str(message))
