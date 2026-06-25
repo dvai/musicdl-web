@@ -24,6 +24,32 @@ requirements.txt  运行依赖
 http://127.0.0.1:8765/
 ```
 
+## 打包为 Mac 应用
+
+```bash
+.venv/bin/python tools/build_macos_app.py
+```
+
+生成的应用在：
+
+```text
+dist/Musicdl Web.app
+```
+
+双击应用后会启动本地服务，并自动打开浏览器。
+
+Mac 应用默认把配置保存到：
+
+```text
+~/Library/Application Support/Musicdl Web/config.json
+```
+
+默认下载目录是：
+
+```text
+~/Music/Musicdl Web Downloads
+```
+
 ## 功能
 
 - 搜索歌曲

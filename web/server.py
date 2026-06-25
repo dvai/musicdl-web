@@ -38,8 +38,8 @@ SEARCH_CACHE: dict[str, SongInfo] = {}
 PLAYLIST_TRACK_CACHE: dict[str, dict] = {}
 JOBS: dict[str, dict] = {}
 EXECUTOR = ThreadPoolExecutor(max_workers=3)
-CONFIG_PATH = REPO_ROOT / ".musicdl-web-ui.json"
-DEFAULT_DOWNLOAD_DIR = str((REPO_ROOT / "musicdl_outputs").resolve())
+CONFIG_PATH = Path(os.environ.get("MUSICDL_WEB_CONFIG_PATH", REPO_ROOT / ".musicdl-web-ui.json")).expanduser()
+DEFAULT_DOWNLOAD_DIR = str(Path(os.environ.get("MUSICDL_WEB_DOWNLOAD_DIR", REPO_ROOT / "musicdl_outputs")).expanduser().resolve())
 DEFAULT_SOURCES = [
     "MiguMusicClient",
     "NeteaseMusicClient",
