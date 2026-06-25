@@ -31,7 +31,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from musicdl import musicdl  # noqa: E402
-from musicdl.modules import MusicClientBuilder, SongInfo  # noqa: E402
+from musicdl.modules import MusicClientBuilder, SongInfo, SongInfoUtils  # noqa: E402
 
 
 SEARCH_CACHE: dict[str, SongInfo] = {}
@@ -406,6 +406,43 @@ def unique_mp3_path(source_path: Path) -> Path:
         counter += 1
 
 
+def unique_cover_path(audio_path: Path, mime: str) -> Path:
+    suffix = ".png" if mime == "image/png" else ".jpg"
+    target = audio_path.with_name(f"{audio_path.stem}_cover{suffix}")
+    if not target.exists():
+        return target
+    counter = 1
+    while True:
+        candidate = audio_path.with_name(f"{audio_path.stem}_cover ({counter}){suffix}")
+        if not candidate.exists():
+            return candidate
+        counter += 1
+
+
+def save_song_cover_image(song: SongInfo) -> dict | None:
+    cover_source = clean_text(song.cover_url)
+    if not cover_source:
+        return None
+    audio_path = Path(song.save_path)
+    cover_bytes, mime = SongInfoUtils.loadimagebytesandmime(cover_source)
+    cover_path = unique_cover_path(audio_path, mime)
+    cover_path.write_bytes(cover_bytes)
+    return {
+        "type": "cover",
+        "name": cover_path.name,
+        "path": str(cover_path),
+        "mime": mime,
+        "song_name": song.song_name,
+    }
+
+
+def song_file_payload(song: SongInfo) -> dict:
+    payload = song.todict()
+    payload["type"] = "audio"
+    payload["path"] = payload.get("_save_path") or payload.get("save_path") or song.save_path
+    return payload
+
+
 def convert_song_to_mp3(song: SongInfo) -> SongInfo:
     source_path = Path(song.save_path)
     if source_path.suffix.lower() == ".mp3":
@@ -415,7 +452,7 @@ def convert_song_to_mp3(song: SongInfo) -> SongInfo:
         raise FileNotFoundError(f"下载文件不存在，无法转 MP3：{source_path}")
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise RuntimeError("未找到 ffmpeg，无法保存为 MP3。请先安装 ffmpeg，或关闭“保存为 MP3”。")
+        raise RuntimeError("未找到 ffmpeg，无法保存为 MP3。请先安装 ffmpeg，或选择 FLAC 下载。")
     mp3_path = unique_mp3_path(source_path)
     command = [
         ffmpeg,
@@ -447,7 +484,7 @@ def convert_song_to_mp3(song: SongInfo) -> SongInfo:
     return song
 
 
-def run_download(job_id: str, item_ids: list[str], download_dir: str, output_format: str = "source") -> None:
+def run_download(job_id: str, item_ids: list[str], download_dir: str, output_format: str = "flac") -> None:
     JOBS[job_id].update({"status": "running", "message": "正在准备下载"})
     selected = [SongInfo.fromdict(SEARCH_CACHE[item_id].todict()) for item_id in item_ids if item_id in SEARCH_CACHE]
     preview_ids = [item_id for item_id in item_ids if item_id not in SEARCH_CACHE and item_id in PLAYLIST_TRACK_CACHE]
@@ -468,6 +505,7 @@ def run_download(job_id: str, item_ids: list[str], download_dir: str, output_for
             song.work_dir = download_dir
         client = musicdl.MusicClient(music_sources=sorted({song.source for song in selected if song.source}))
         downloaded = client.download(selected)
+        extra_files = []
         if output_format == "mp3" and downloaded:
             JOBS[job_id].update({"message": f"正在转为 MP3：0/{len(downloaded)}"})
             converted = []
@@ -475,7 +513,14 @@ def run_download(job_id: str, item_ids: list[str], download_dir: str, output_for
                 converted.append(convert_song_to_mp3(song))
                 JOBS[job_id].update({"message": f"正在转为 MP3：{index}/{len(downloaded)}"})
             downloaded = converted
-        format_text = "MP3" if output_format == "mp3" else "原格式"
+            JOBS[job_id].update({"message": f"正在保存封面：0/{len(downloaded)}"})
+            for index, song in enumerate(downloaded, start=1):
+                with suppress(Exception):
+                    if cover_file := save_song_cover_image(song):
+                        extra_files.append(cover_file)
+                JOBS[job_id].update({"message": f"正在保存封面：{index}/{len(downloaded)}"})
+        format_text = "MP3" if output_format == "mp3" else "FLAC"
+        files = [song_file_payload(song) for song in downloaded] + extra_files
         JOBS[job_id].update(
             {
                 "status": "done",
@@ -483,6 +528,7 @@ def run_download(job_id: str, item_ids: list[str], download_dir: str, output_for
                 "downloadDir": download_dir,
                 "outputFormat": output_format,
                 "downloads": [song.todict() for song in downloaded],
+                "files": files,
             }
         )
     except Exception as exc:
@@ -516,7 +562,9 @@ class MusicdlWebHandler(SimpleHTTPRequestHandler):
                 job = JOBS.get(parts[2])
                 try:
                     file_index = int(parts[4])
-                    save_path = Path(job["downloads"][file_index]["_save_path"] or job["downloads"][file_index]["save_path"])
+                    files = job.get("files") or job.get("downloads") or []
+                    file_item = files[file_index]
+                    save_path = Path(file_item.get("path") or file_item.get("_save_path") or file_item.get("save_path"))
                 except Exception:
                     response_json(self, HTTPStatus.NOT_FOUND, {"ok": False, "error": "文件不在任务结果中"})
                     return
@@ -614,7 +662,8 @@ class MusicdlWebHandler(SimpleHTTPRequestHandler):
                 data = read_json(self)
                 item_ids = [clean_text(item_id) for item_id in data.get("ids", []) if clean_text(item_id)]
                 download_dir = prepare_download_dir(data.get("downloadDir") or load_config().get("downloadDir"))
-                output_format = "mp3" if clean_text(data.get("outputFormat")).lower() == "mp3" else "source"
+                requested_format = clean_text(data.get("outputFormat")).lower()
+                output_format = "mp3" if requested_format == "mp3" else "flac"
                 if not item_ids:
                     response_json(self, HTTPStatus.BAD_REQUEST, {"ok": False, "error": "请选择要下载的歌曲"})
                     return

@@ -286,14 +286,33 @@
           </button>
           <small id="browserDirStatus">支持的浏览器会弹出系统目录选择器，并记住授权。</small>
         </div>
-        <label class="format-toggle">
-          <input id="downloadMp3Checkbox" type="checkbox">
-          <span></span>
-          <strong>保存为 MP3</strong>
-        </label>
         <div class="modal-actions">
           <button id="useDefaultDirButton" class="secondary-action" type="button">使用默认</button>
           <button id="confirmDirButton" class="primary-action compact" type="button">保存并继续</button>
+        </div>
+      </section>
+    </div>
+
+    <div id="formatDialog" class="modal-backdrop" hidden>
+      <section class="modal format-modal" role="dialog" aria-modal="true" aria-labelledby="formatDialogTitle">
+        <div class="panel-header">
+          <div>
+            <p class="eyebrow">下载格式</p>
+            <h2 id="formatDialogTitle">选择保存格式</h2>
+          </div>
+          <button id="closeFormatDialogButton" class="icon-button" type="button" title="关闭">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="format-choice-grid" role="group" aria-label="下载格式">
+          <button id="chooseFlacButton" class="format-choice" type="button">
+            <strong>FLAC</strong>
+            <small>保留当前解析到的无损文件</small>
+          </button>
+          <button id="chooseMp3Button" class="format-choice" type="button">
+            <strong>MP3</strong>
+            <small>转为 320K MP3，并保存封面图片</small>
+          </button>
         </div>
       </section>
     </div>

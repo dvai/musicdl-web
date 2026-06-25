@@ -66,8 +66,9 @@ class SongInfo:
     @property
     def save_path(self) -> str:
         if self._save_path is not None: return self.legalizepathlength(self._save_path)
-        sp, same_name_file_idx = os.path.join(self.work_dir, f"{self.song_name} - {self.identifier}.{self.ext.removeprefix('.')}"), 1
-        while os.path.exists(sp): sp = os.path.join(self.work_dir, f"{self.song_name} - {self.identifier} ({same_name_file_idx}).{self.ext.removeprefix('.')}"); same_name_file_idx += 1
+        file_stem, ext = str(self.song_name or self.identifier or "unknown").strip(), str(self.ext or "audio").removeprefix(".")
+        sp, same_name_file_idx = os.path.join(self.work_dir, f"{file_stem}.{ext}"), 1
+        while os.path.exists(sp): sp = os.path.join(self.work_dir, f"{file_stem} ({same_name_file_idx}).{ext}"); same_name_file_idx += 1
         self._save_path = sanitize_filepath(sp)
         return self.legalizepathlength(self._save_path)
     # identifier
