@@ -26,6 +26,8 @@ http://127.0.0.1:8765/
 
 ## 打包为 Mac 应用
 
+本机轻量包，依赖当前项目里的 `.venv`：
+
 ```bash
 .venv/bin/python tools/build_macos_app.py
 ```
@@ -37,6 +39,19 @@ dist/Musicdl Web.app
 ```
 
 双击应用后会启动本地服务，并自动打开浏览器。
+
+独立分发包，适合发给别人直接打开：
+
+```bash
+.venv/bin/python -m pip install pyinstaller
+.venv/bin/python tools/build_standalone_macos_app.py
+```
+
+生成的应用在：
+
+```text
+dist-standalone/Musicdl Web.app
+```
 
 Mac 应用默认把配置保存到：
 

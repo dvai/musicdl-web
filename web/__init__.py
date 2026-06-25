@@ -1,0 +1,1 @@
+"""musicdl Web UI package."""

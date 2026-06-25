@@ -18,6 +18,7 @@ musicdl_outputs_test/
 # Build and test artifacts
 build/
 dist/
+dist-standalone/
 *.egg-info/
 .coverage
 .pytest_cache/

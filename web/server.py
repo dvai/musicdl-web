@@ -25,8 +25,8 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 
 
-UI_DIR = Path(__file__).resolve().parent
-REPO_ROOT = UI_DIR.parent
+UI_DIR = Path(os.environ.get("MUSICDL_WEB_UI_DIR", Path(__file__).resolve().parent)).expanduser().resolve()
+REPO_ROOT = Path(os.environ.get("MUSICDL_WEB_REPO_ROOT", UI_DIR.parent)).expanduser().resolve()
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
