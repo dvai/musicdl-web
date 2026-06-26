@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from musicdl.modules import SongInfo, SongInfoUtils
+from web.server import unique_cover_path
 
 
 class SongInfoSavePathTest(unittest.TestCase):
@@ -21,6 +22,16 @@ class SongInfoSavePathTest(unittest.TestCase):
 
             self.assertTrue((Path(work_dir) / "千古.lrc").exists())
             self.assertFalse((Path(work_dir) / "千古 - 003HBeLJ1q4Pao.lrc").exists())
+
+    def test_cover_path_uses_audio_basename_without_cover_suffix(self):
+        with tempfile.TemporaryDirectory() as work_dir:
+            audio_path = Path(work_dir) / "致姗姗来迟的你.mp3"
+
+            self.assertEqual(unique_cover_path(audio_path, "image/jpeg").name, "致姗姗来迟的你.jpg")
+
+            (Path(work_dir) / "致姗姗来迟的你.jpg").write_bytes(b"existing")
+
+            self.assertEqual(unique_cover_path(audio_path, "image/jpeg").name, "致姗姗来迟的你 (1).jpg")
 
 
 if __name__ == "__main__":

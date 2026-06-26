@@ -408,12 +408,12 @@ def unique_mp3_path(source_path: Path) -> Path:
 
 def unique_cover_path(audio_path: Path, mime: str) -> Path:
     suffix = ".png" if mime == "image/png" else ".jpg"
-    target = audio_path.with_name(f"{audio_path.stem}_cover{suffix}")
+    target = audio_path.with_suffix(suffix)
     if not target.exists():
         return target
     counter = 1
     while True:
-        candidate = audio_path.with_name(f"{audio_path.stem}_cover ({counter}){suffix}")
+        candidate = audio_path.with_name(f"{audio_path.stem} ({counter}){suffix}")
         if not candidate.exists():
             return candidate
         counter += 1
