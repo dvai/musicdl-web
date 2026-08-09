@@ -13,12 +13,11 @@ import sys
 import uuid
 import mimetypes
 import re
-import shutil
-import subprocess
 import requests
 from http import HTTPStatus
 from pathlib import Path
 from functools import partial
+from inspect import signature
 from contextlib import suppress
 from urllib.parse import parse_qs, quote, unquote, urlparse
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -367,9 +366,31 @@ def music_client_for_platform(platform: str):
     source = platform_source(platform)
     account = ((load_config().get("accounts") or {}).get(platform) or {})
     cookies = clean_text(account.get("cookies"))
-    init_cfg = {source: {"default_parse_cookies": cookies, "default_download_cookies": cookies}} if cookies else {}
-    client = musicdl.MusicClient(music_sources=[source], init_music_clients_cfg=init_cfg)
-    return client.music_clients[source], cookies
+    return music_client_for_source(source), cookies
+
+
+def music_client_init_cfg(sources: list[str] | set[str]) -> dict:
+    accounts = load_config().get("accounts") or {}
+    source_platforms = {"NeteaseMusicClient": "netease", "QQMusicClient": "qq"}
+    init_cfg = {}
+    for source in sources:
+        platform = source_platforms.get(source)
+        cookies = clean_text((accounts.get(platform) or {}).get("cookies")) if platform else ""
+        if cookies:
+            init_cfg[source] = {
+                "default_search_cookies": cookies,
+                "default_parse_cookies": cookies,
+                "default_download_cookies": cookies,
+            }
+    return init_cfg
+
+
+def music_client_for_source(source: str):
+    client = musicdl.MusicClient(
+        music_sources=[source],
+        init_music_clients_cfg=music_client_init_cfg([source]),
+    )
+    return client.music_clients[source]
 
 
 def resolve_playlist_track(item_id: str) -> SongInfo:
@@ -394,16 +415,71 @@ def resolve_playlist_track(item_id: str) -> SongInfo:
     return song_info
 
 
-def unique_mp3_path(source_path: Path) -> Path:
-    target = source_path.with_suffix(".mp3")
-    if not target.exists() or target == source_path:
-        return target
-    counter = 1
-    while True:
-        candidate = target.with_name(f"{target.stem} ({counter}){target.suffix}")
-        if not candidate.exists():
-            return candidate
-        counter += 1
+class AudioFormatFilter:
+    """Make a musicdl parser continue until it finds an allowed native format."""
+
+    def __init__(self, delegate, allowed_exts: set[str]):
+        self.delegate = delegate
+        self.allowed_exts = {clean_text(ext).lower().removeprefix(".") for ext in allowed_exts}
+
+    def test(self, *args, **kwargs) -> dict:
+        result = self.delegate.test(*args, **kwargs)
+        ext = clean_text(result.get("ext")).lower().removeprefix(".")
+        if result.get("ok") and ext not in self.allowed_exts:
+            result = {**result, "ok": False}
+            reasons = list(result.get("reason") or [])
+            reasons.append(f"native format {ext or 'unknown'} is not one of {sorted(self.allowed_exts)}")
+            result["reason"] = reasons
+        return result
+
+
+def resolve_native_mp3(song: SongInfo) -> SongInfo:
+    if clean_text(song.ext).lower().removeprefix(".") == "mp3":
+        return SongInfo.fromdict(song.todict())
+    raw_search = (song.raw_data or {}).get("search")
+    if not isinstance(raw_search, dict) or not raw_search:
+        raise RuntimeError(f"《{clean_text(song.song_name, '未命名歌曲')}》缺少原始搜索信息，无法解析原生 MP3")
+
+    source_client = music_client_for_source(song.source)
+    parser = getattr(source_client, "_parsewithofficialapiv1", None)
+    if not callable(parser):
+        raise RuntimeError(f"{song.source} 暂不支持解析原生 MP3")
+
+    # Private parsers normally run under the parse/search decorators. Reproduce the
+    # relevant session state here because the Web UI resolves an already cached item.
+    source_client.default_headers = source_client.default_parse_headers
+    source_client.default_cookies = source_client.default_parse_cookies
+    source_client.enable_curl_cffi = source_client.enable_parse_curl_cffi
+    source_client._initsession()
+    source_client.audio_link_tester = AudioFormatFilter(source_client.audio_link_tester, {"mp3"})
+    parser_params = signature(parser).parameters
+    parser_kwargs = {"search_result": raw_search, "request_overrides": {}}
+    if "song_info_flac" in parser_params:
+        parser_kwargs["song_info_flac"] = SongInfo(source=source_client.source)
+    if "lossless_quality_is_sufficient" in parser_params:
+        parser_kwargs["lossless_quality_is_sufficient"] = False
+    native_song = parser(**parser_kwargs)
+    if isinstance(native_song, list):
+        native_song = next(
+            (
+                item
+                for item in native_song
+                if isinstance(item, SongInfo)
+                and item.with_valid_download_url
+                and clean_text(item.ext).lower().removeprefix(".") == "mp3"
+            ),
+            SongInfo(source=source_client.source),
+        )
+
+    native_ext = clean_text(getattr(native_song, "ext", "")).lower().removeprefix(".")
+    if not isinstance(native_song, SongInfo) or not native_song.with_valid_download_url or native_ext != "mp3":
+        raise RuntimeError(f"《{clean_text(song.song_name, '未命名歌曲')}》当前没有可用的原生 MP3 下载链接")
+
+    for field_name in ("song_name", "singers", "album", "duration_s", "duration", "lyric", "cover_url", "root_source"):
+        if not getattr(native_song, field_name, None):
+            setattr(native_song, field_name, getattr(song, field_name, None))
+    native_song.work_dir = song.work_dir
+    return native_song
 
 
 def unique_cover_path(audio_path: Path, mime: str) -> Path:
@@ -443,47 +519,6 @@ def song_file_payload(song: SongInfo) -> dict:
     return payload
 
 
-def convert_song_to_mp3(song: SongInfo) -> SongInfo:
-    source_path = Path(song.save_path)
-    if source_path.suffix.lower() == ".mp3":
-        song.ext = "mp3"
-        return song
-    if not source_path.exists():
-        raise FileNotFoundError(f"下载文件不存在，无法转 MP3：{source_path}")
-    ffmpeg = shutil.which("ffmpeg")
-    if not ffmpeg:
-        raise RuntimeError("未找到 ffmpeg，无法保存为 MP3。请先安装 ffmpeg，或选择 FLAC 下载。")
-    mp3_path = unique_mp3_path(source_path)
-    command = [
-        ffmpeg,
-        "-y",
-        "-v",
-        "error",
-        "-i",
-        str(source_path),
-        "-vn",
-        "-map_metadata",
-        "0",
-        "-id3v2_version",
-        "3",
-        "-codec:a",
-        "libmp3lame",
-        "-b:a",
-        "320k",
-        str(mp3_path),
-    ]
-    completed = subprocess.run(command, check=False, capture_output=True, text=True)
-    if completed.returncode != 0 or (not mp3_path.exists()) or mp3_path.stat().st_size == 0:
-        raise RuntimeError(completed.stderr.strip() or f"转 MP3 失败：{source_path.name}")
-    with suppress(Exception):
-        source_path.unlink()
-    song.ext = "mp3"
-    song._save_path = str(mp3_path)
-    song.file_size_bytes = mp3_path.stat().st_size
-    song.file_size = f"{round(song.file_size_bytes / 1024 / 1024, 2)} MB"
-    return song
-
-
 def run_download(job_id: str, item_ids: list[str], download_dir: str, output_format: str = "flac") -> None:
     JOBS[job_id].update({"status": "running", "message": "正在准备下载"})
     selected = [SongInfo.fromdict(SEARCH_CACHE[item_id].todict()) for item_id in item_ids if item_id in SEARCH_CACHE]
@@ -499,20 +534,24 @@ def run_download(job_id: str, item_ids: list[str], download_dir: str, output_for
         JOBS[job_id].update({"status": "error", "message": "未找到可下载的歌曲，请重新搜索或重新打开歌单"})
         return
     try:
-        JOBS[job_id].update({"message": f"正在下载 {len(selected)} 首歌曲"})
         download_dir = prepare_download_dir(download_dir)
         for song in selected:
             song.work_dir = download_dir
-        client = musicdl.MusicClient(music_sources=sorted({song.source for song in selected if song.source}))
+        if output_format == "mp3":
+            JOBS[job_id].update({"message": f"正在解析原生 MP3：0/{len(selected)}"})
+            native_mp3_songs = []
+            for index, song in enumerate(selected, start=1):
+                native_song = resolve_native_mp3(song)
+                native_song.work_dir = download_dir
+                native_mp3_songs.append(native_song)
+                JOBS[job_id].update({"message": f"正在解析原生 MP3：{index}/{len(selected)}"})
+            selected = native_mp3_songs
+        JOBS[job_id].update({"message": f"正在下载 {len(selected)} 首歌曲"})
+        sources = sorted({song.source for song in selected if song.source})
+        client = musicdl.MusicClient(music_sources=sources, init_music_clients_cfg=music_client_init_cfg(sources))
         downloaded = client.download(selected)
         extra_files = []
         if output_format == "mp3" and downloaded:
-            JOBS[job_id].update({"message": f"正在转为 MP3：0/{len(downloaded)}"})
-            converted = []
-            for index, song in enumerate(downloaded, start=1):
-                converted.append(convert_song_to_mp3(song))
-                JOBS[job_id].update({"message": f"正在转为 MP3：{index}/{len(downloaded)}"})
-            downloaded = converted
             JOBS[job_id].update({"message": f"正在保存封面：0/{len(downloaded)}"})
             for index, song in enumerate(downloaded, start=1):
                 with suppress(Exception):
